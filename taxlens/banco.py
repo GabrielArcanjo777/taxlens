@@ -1,0 +1,163 @@
+"""Repositório SQLite local. Nada sai do computador do usuário."""
+
+from __future__ import annotations
+
+import contextlib
+import os
+import sqlite3
+from collections.abc import Iterator
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+from .modelos import Contracheque, Item, Nota
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS nota (
+    chave           TEXT PRIMARY KEY,
+    cnpj_emitente   TEXT NOT NULL,
+    nome_loja       TEXT NOT NULL,
+    data_emissao    TEXT NOT NULL,
+    valor_total     TEXT NOT NULL,
+    valor_tributos  TEXT NOT NULL,
+    modelo          TEXT NOT NULL DEFAULT '65',
+    origem          TEXT NOT NULL DEFAULT 'qrcode'
+);
+CREATE TABLE IF NOT EXISTS item (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    chave_nota  TEXT NOT NULL REFERENCES nota(chave) ON DELETE CASCADE,
+    descricao   TEXT NOT NULL,
+    quantidade  TEXT NOT NULL,
+    valor       TEXT NOT NULL,
+    codigo      TEXT NOT NULL DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS categoria_loja (
+    cnpj       TEXT PRIMARY KEY,
+    categoria  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS contracheque (
+    mes            TEXT PRIMARY KEY,
+    salario_bruto  TEXT NOT NULL,
+    irrf           TEXT NOT NULL,
+    inss           TEXT NOT NULL
+);
+"""
+
+
+def caminho_padrao() -> Path:
+    if env := os.environ.get("TAXLENS_DB"):
+        return Path(env)
+    return Path.home() / ".taxlens" / "taxlens.db"
+
+
+class NotaDuplicada(Exception):
+    pass
+
+
+def _proteger(caminho: Path) -> None:
+    """No Linux/macOS deixa a pasta e o banco legíveis só pelo dono (no Windows o perfil já é privado)."""
+    if os.name != "posix":
+        return
+    try:
+        os.chmod(caminho.parent, 0o700)
+        os.chmod(caminho, 0o600)
+    except OSError:
+        pass
+
+
+class Repositorio:
+    def __init__(self, caminho: str | Path | None = None):
+        caminho = Path(caminho) if caminho else caminho_padrao()
+        em_disco = str(caminho) != ":memory:"
+        if em_disco:
+            caminho.parent.mkdir(parents=True, exist_ok=True)
+        self.con = sqlite3.connect(str(caminho))
+        if em_disco:
+            _proteger(caminho)
+        self.con.execute("PRAGMA foreign_keys = ON")
+        self.con.executescript(SCHEMA)
+        self._em_lote = False
+
+    @contextlib.contextmanager
+    def lote(self) -> Iterator[None]:
+        """Agrupa várias gravações numa transação só (no Windows cada commit custa caro)."""
+        self._em_lote = True
+        try:
+            with self.con:
+                yield
+        finally:
+            self._em_lote = False
+
+    def _transacao(self) -> contextlib.AbstractContextManager:
+        return contextlib.nullcontext() if self._em_lote else self.con
+
+    # ---------- notas ----------
+    def salvar_nota(self, nota: Nota) -> None:
+        if self.con.execute("SELECT 1 FROM nota WHERE chave = ?", (nota.chave,)).fetchone():
+            raise NotaDuplicada(nota.chave)
+        with self._transacao():
+            self.con.execute(
+                "INSERT INTO nota VALUES (?,?,?,?,?,?,?,?)",
+                (nota.chave, nota.cnpj_emitente, nota.nome_loja,
+                 nota.data_emissao.isoformat(), str(nota.valor_total),
+                 str(nota.valor_tributos), nota.modelo, nota.origem),
+            )
+            self.con.executemany(
+                "INSERT INTO item (chave_nota, descricao, quantidade, valor, codigo) VALUES (?,?,?,?,?)",
+                [(nota.chave, i.descricao, str(i.quantidade), str(i.valor), i.codigo) for i in nota.itens],
+            )
+
+    def remover_nota(self, chave: str) -> bool:
+        with self._transacao():
+            cur = self.con.execute("DELETE FROM nota WHERE chave = ?", (chave,))
+        return cur.rowcount > 0
+
+    def notas_do_ano(self, ano: int) -> list[Nota]:
+        linhas = self.con.execute(
+            "SELECT * FROM nota WHERE substr(data_emissao, 1, 4) = ? ORDER BY data_emissao",
+            (str(ano),),
+        ).fetchall()
+        notas = []
+        for chave, cnpj, loja, data, total, trib, modelo, origem in linhas:
+            itens = [
+                Item(descricao=d, quantidade=Decimal(q), valor=Decimal(v), codigo=c)
+                for d, q, v, c in self.con.execute(
+                    "SELECT descricao, quantidade, valor, codigo FROM item WHERE chave_nota = ? ORDER BY id",
+                    (chave,),
+                )
+            ]
+            notas.append(Nota(chave, cnpj, loja, datetime.fromisoformat(data),
+                              Decimal(total), Decimal(trib), modelo, origem, itens))
+        return notas
+
+    def anos_com_dados(self) -> list[int]:
+        anos = {int(r[0]) for r in self.con.execute("SELECT DISTINCT substr(data_emissao,1,4) FROM nota")}
+        anos |= {int(r[0]) for r in self.con.execute("SELECT DISTINCT substr(mes,1,4) FROM contracheque")}
+        return sorted(anos)
+
+    # ---------- contracheques ----------
+    def salvar_contracheque(self, c: Contracheque) -> None:
+        with self._transacao():
+            self.con.execute(
+                "INSERT OR REPLACE INTO contracheque VALUES (?,?,?,?)",
+                (c.mes, str(c.salario_bruto), str(c.irrf), str(c.inss)),
+            )
+
+    def contracheques_do_ano(self, ano: int) -> list[Contracheque]:
+        return [
+            Contracheque(m, Decimal(b), Decimal(i), Decimal(s))
+            for m, b, i, s in self.con.execute(
+                "SELECT * FROM contracheque WHERE substr(mes,1,4) = ? ORDER BY mes", (str(ano),)
+            )
+        ]
+
+    # ---------- categorias ----------
+    def definir_categoria(self, cnpj: str, categoria: str) -> None:
+        with self._transacao():
+            self.con.execute("INSERT OR REPLACE INTO categoria_loja VALUES (?,?)", (cnpj, categoria))
+
+    def categorias_manuais(self) -> dict[str, str]:
+        return dict(self.con.execute("SELECT cnpj, categoria FROM categoria_loja"))
+
+    def fechar(self) -> None:
+        self.con.close()

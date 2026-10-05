@@ -1,0 +1,328 @@
+"""Linha de comando do TaxLens.
+
+    taxlens                 -> abre o modo interativo (taxlens ›)
+    taxlens resumo 2026     -> roda um comando direto
+    taxlens --demo          -> abre com dados fictícios
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import csv
+import os
+import re
+import shlex
+import sys
+from datetime import datetime
+from decimal import Decimal
+from pathlib import Path
+
+from . import __version__, ui
+from .analise import CATEGORIAS, CalculadoraImpostos, Categorizador
+from .banco import NotaDuplicada, Repositorio, caminho_padrao
+from .coletores import ColetorQRCode, ErroColeta
+from .demo import carregar_demo
+from .modelos import Contracheque, dinheiro, so_digitos
+
+WINDOWS = os.name == "nt"
+
+
+class ErroUso(Exception):
+    pass
+
+
+class Parser(argparse.ArgumentParser):
+    """ArgumentParser que não fecha o programa num erro (essencial no modo interativo)."""
+
+    TRADUCOES = [
+        (re.compile(r"argument comando: invalid choice: '([^']*)'.*", re.S), r"comando desconhecido: \1"),
+        (re.compile(r"argument categoria: invalid choice: '([^']*)'.*", re.S),
+         r"categoria inválida: \1 (use: " + ", ".join(CATEGORIAS) + ")"),
+        (re.compile(r"unrecognized arguments: (.*)"), r"não entendi: \1"),
+        (re.compile(r"the following arguments are required: (.*)"), r"faltou informar: \1"),
+        (re.compile(r"argument (\S+): invalid int value: '([^']*)'"), r"\1 precisa ser um número (recebi \2)"),
+    ]
+
+    def error(self, message):
+        for padrao, troca in self.TRADUCOES:
+            if padrao.match(message):
+                message = padrao.sub(troca, message)
+                break
+        raise ErroUso(message)
+
+    def exit(self, status=0, message=None):
+        if message:
+            if status == 0:
+                ui.console.print(ui.escape(message.strip()))
+            else:
+                ui.erro(message.strip())
+        raise ErroUso("")
+
+
+def montar_parser() -> Parser:
+    p = Parser(prog="taxlens", description="quanto do seu dinheiro vira imposto")
+    p.add_argument("--version", action="version", version=f"taxlens {__version__}")
+    p.add_argument("--db", help="arquivo do banco (padrão: ~/.taxlens/taxlens.db)")
+    p.add_argument("--demo", action="store_true", help="usa dados fictícios")
+    sub = p.add_subparsers(dest="comando")
+
+    s = sub.add_parser("importar", help="importa NFC-e por foto do QR, link ou HTML salvo")
+    s.add_argument("entradas", nargs="+", metavar="entrada")
+
+    s = sub.add_parser("contracheque", help="lança salário e descontos do mês")
+    s.add_argument("mes", help="AAAA-MM")
+    s.add_argument("--bruto", required=True)
+    s.add_argument("--inss", default="0")
+    s.add_argument("--irrf", "--ir", dest="irrf", default="0")
+
+    for nome in ("resumo", "notas"):
+        s = sub.add_parser(nome)
+        s.add_argument("ano", nargs="?", type=int, default=datetime.now().year)
+
+    s = sub.add_parser("exportar", help="exporta as notas do ano para CSV (abre no Excel)")
+    s.add_argument("ano", nargs="?", type=int, default=datetime.now().year)
+    s.add_argument("--arquivo", help="caminho do CSV (padrão: taxlens-<ano>.csv)")
+    s.add_argument("--forcar", action="store_true", help="sobrescreve o arquivo se já existir")
+
+    s = sub.add_parser("categoria", help="define a categoria de uma loja")
+    s.add_argument("cnpj")
+    s.add_argument("categoria", choices=CATEGORIAS)
+
+    s = sub.add_parser("remover", help="apaga uma nota pela chave")
+    s.add_argument("chave")
+    return p
+
+
+def _celula_csv(valor: str) -> str:
+    """Evita injeção de fórmula no Excel (nome de loja começando com =, +, - ou @)."""
+    return "'" + valor if valor[:1] in ("=", "+", "-", "@", "\t", "\r") else valor
+
+
+def _decimal_br(v: Decimal) -> str:
+    return f"{v:.2f}".replace(".", ",")
+
+
+# ---------------------------------------------------------------- comandos
+class App:
+    def __init__(self, repo: Repositorio, caminho: Path):
+        self.repo = repo
+        self.caminho = caminho
+        self.coletor = ColetorQRCode()
+
+    def executar(self, args: argparse.Namespace) -> None:
+        getattr(self, f"cmd_{args.comando}")(args)
+
+    def cmd_importar(self, args):
+        cat = Categorizador(self.repo.categorias_manuais())
+        for entrada in args.entradas:
+            with ui.console.status(f"[{ui.DESTAQUE}]consultando a nota…", spinner="dots"):
+                try:
+                    notas = self.coletor.coletar(entrada)
+                except ErroColeta as e:
+                    ui.erro(str(e))
+                    continue
+            for n in notas:
+                try:
+                    self.repo.salvar_nota(n)
+                except NotaDuplicada:
+                    ui.aviso(f"essa nota já estava importada ({n.nome_loja}, {n.data_emissao:%d/%m/%Y})")
+                    continue
+                ui.mostrar_nota(n, cat.categoria(n))
+
+    def cmd_contracheque(self, args):
+        mes = args.mes.strip()
+        try:
+            data = datetime.strptime(mes, "%Y-%m")
+        except ValueError:
+            raise ErroUso("mês no formato AAAA-MM, ex: 2026-09") from None
+        if not 2000 <= data.year <= datetime.now().year + 1:
+            raise ErroUso("ano do contracheque fora do intervalo esperado")
+        c = Contracheque(mes, dinheiro(args.bruto), dinheiro(args.irrf), dinheiro(args.inss))
+        if c.salario_bruto <= 0:
+            raise ErroUso("o salário bruto precisa ser maior que zero")
+        if c.irrf < 0 or c.inss < 0:
+            raise ErroUso("INSS e IR não podem ser negativos")
+        if c.total_descontos > c.salario_bruto:
+            raise ErroUso("INSS + IR maior que o salário bruto: confira os valores")
+        self.repo.salvar_contracheque(c)
+        ui.ok(f"contracheque de {mes} salvo: bruto {ui.brl(c.salario_bruto)}, "
+              f"INSS {ui.brl(c.inss)}, IR {ui.brl(c.irrf)}")
+
+    def cmd_resumo(self, args):
+        ui.painel_resumo(CalculadoraImpostos(self.repo).resumo(args.ano))
+
+    def cmd_notas(self, args):
+        ui.tabela_notas(self.repo.notas_do_ano(args.ano),
+                        Categorizador(self.repo.categorias_manuais()), args.ano)
+
+    def cmd_exportar(self, args):
+        notas = self.repo.notas_do_ano(args.ano)
+        if not notas:
+            ui.info(f"nenhuma nota em {args.ano} para exportar.")
+            return
+        destino = Path(args.arquivo or f"taxlens-{args.ano}.csv").expanduser()
+        if destino.suffix.lower() != ".csv":
+            raise ErroUso("o arquivo precisa terminar em .csv")
+        if destino.exists() and not args.forcar:
+            raise ErroUso(f"{destino} já existe (use --forcar para sobrescrever)")
+        cat = Categorizador(self.repo.categorias_manuais())
+        # utf-8-sig + ';' = abre certinho no Excel em português
+        with destino.open("w", newline="", encoding="utf-8-sig") as f:
+            w = csv.writer(f, delimiter=";")
+            w.writerow(["data", "loja", "cnpj", "categoria", "total", "tributos", "percentual", "chave"])
+            for n in notas:
+                w.writerow([n.data_emissao.strftime("%d/%m/%Y %H:%M"), _celula_csv(n.nome_loja),
+                            n.cnpj_emitente, cat.categoria(n), _decimal_br(n.valor_total),
+                            _decimal_br(n.valor_tributos), _decimal_br(n.percentual_tributos), n.chave])
+        ui.ok(f"{len(notas)} {'nota exportada' if len(notas) == 1 else 'notas exportadas'} para {destino}")
+
+    def cmd_categoria(self, args):
+        cnpj = so_digitos(args.cnpj)
+        if len(cnpj) != 14:
+            raise ErroUso("CNPJ precisa ter 14 dígitos")
+        self.repo.definir_categoria(cnpj, args.categoria)
+        ui.ok(f"lojas com CNPJ {cnpj} agora são {ui.NOMES_CATEGORIA[args.categoria]}")
+
+    def cmd_remover(self, args):
+        if self.repo.remover_nota(so_digitos(args.chave)):
+            ui.ok("nota removida")
+        else:
+            ui.erro("não achei nota com essa chave")
+
+
+# ---------------------------------------------------------------- modo interativo
+COMANDOS_SHELL = ["importar", "contracheque", "resumo", "notas", "exportar", "categoria",
+                  "remover", "ajuda", "limpar", "sair"]
+
+
+def _configurar_readline() -> bool:
+    """Histórico (setas) e Tab para completar. Devolve False se não houver readline (Windows)."""
+    try:
+        import readline
+    except ImportError:
+        return False
+    hist = Path.home() / ".taxlens" / "historico"
+    try:
+        hist.parent.mkdir(parents=True, exist_ok=True)
+        if hist.exists():
+            readline.read_history_file(hist)
+        readline.set_history_length(500)
+        import atexit
+
+        def salvar():
+            readline.write_history_file(hist)
+            if os.name == "posix":
+                os.chmod(hist, 0o600)
+
+        atexit.register(salvar)
+    except OSError:
+        pass
+
+    def completar(texto, estado):
+        opcoes = [c for c in COMANDOS_SHELL if c.startswith(texto)]
+        return opcoes[estado] if estado < len(opcoes) else None
+
+    readline.set_completer(completar)
+    readline.parse_and_bind("tab: complete")
+    return True
+
+
+def dividir_linha(linha: str) -> list[str]:
+    """shlex respeitando caminhos do Windows (C:\\Users\\...)."""
+    if not WINDOWS:
+        return shlex.split(linha)
+    partes = shlex.split(linha, posix=False)
+    return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in partes]
+
+
+def ler_comando(demo: bool, tem_readline: bool) -> str:
+    sufixo = " (demo)" if demo else ""
+    if tem_readline:
+        # \001 e \002 avisam o readline que as cores não ocupam espaço na linha
+        prompt = (f"\001\033[1;38;2;0;217;245m\002taxlens\001\033[0m\002{sufixo} "
+                  f"\001\033[1;38;2;123;97;255m\002›\001\033[0m\002 ")
+        return input(prompt)
+    ui.console.print(f"[bold {ui.DESTAQUE}]taxlens[/]{sufixo} [bold {ui.VIOLETA}]›[/] ", end="")
+    return input()
+
+
+def shell(app: App, parser: Parser, demo: bool) -> None:
+    ui.banner(demo)
+    tem_readline = _configurar_readline()
+    while True:
+        try:
+            # o PowerShell 5.1 manda um BOM no começo da entrada redirecionada
+            linha = ler_comando(demo, tem_readline).replace("﻿", "").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if not linha:
+            continue
+        cmd = linha.split()[0].lower()
+        if cmd in ("sair", "exit", "quit"):
+            break
+        if cmd in ("ajuda", "help", "?"):
+            ui.ajuda()
+            continue
+        if cmd in ("limpar", "clear", "cls"):
+            ui.console.clear()
+            ui.banner(demo)
+            continue
+        try:
+            args = parser.parse_args(dividir_linha(linha))
+            if not args.comando:
+                continue
+            app.executar(args)
+        except ErroUso as e:
+            if str(e):
+                ui.erro(str(e), dica=True)
+        except ValueError as e:  # aspas não fechadas etc.
+            ui.erro(f"não entendi o comando ({e})")
+        except KeyboardInterrupt:
+            print()
+    ui.console.print(f"  [grey50]até mais. seus dados ficam em[/] {ui.escape(str(app.caminho))}\n")
+
+
+def main(argv: list[str] | None = None) -> int:
+    if WINDOWS:  # acentos e caracteres do banner também quando a saída vai pra arquivo/pipe
+        for fluxo in (sys.stdout, sys.stderr):
+            with contextlib.suppress(AttributeError, ValueError):
+                fluxo.reconfigure(encoding="utf-8")
+
+    parser = montar_parser()
+    try:
+        args = parser.parse_args(argv)
+    except ErroUso as e:
+        if str(e):
+            ui.erro(str(e))
+        return 0 if not str(e) else 2
+
+    if args.demo:
+        caminho = caminho_padrao().with_name("demo.db")
+    else:
+        caminho = Path(args.db).expanduser() if args.db else caminho_padrao()
+    repo = Repositorio(caminho)
+    if args.demo and not repo.anos_com_dados():
+        hoje = datetime.now()
+        carregar_demo(repo, hoje.year, max(hoje.month - 1, 1))
+
+    app = App(repo, caminho)
+    try:
+        if args.comando:
+            app.executar(args)
+        else:
+            shell(app, parser, args.demo)
+    except ErroUso as e:
+        if str(e):
+            ui.erro(str(e))
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    finally:
+        repo.fechar()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
