@@ -108,11 +108,13 @@ def banner(demo: bool = False) -> None:
         sub.append("  [modo demo: dados fictícios]", style="bold yellow")
     console.print(sub)
     console.print(
+        "  [grey50]cole o link do QR Code ou arraste a foto do cupom para importar[/]\n"
         "  [grey50]digite[/] [bold]ajuda[/] [grey50]para ver os comandos ·[/] [bold]sair[/] [grey50]para fechar[/]\n"
     )
 
 
 COMANDOS = [
+    ("<cole o link ou arraste a foto>", "importa a nota direto, sem digitar nada antes"),
     ("importar <foto|link|arquivo.html>", "importa uma NFC-e pelo QR Code (foto ou link) ou pela página salva"),
     ("contracheque <AAAA-MM> --bruto X --inss Y --irrf Z", "lança o salário e os descontos do mês"),
     ("resumo [ano]", "painel com tudo que você pagou de imposto no ano"),
@@ -153,7 +155,7 @@ def mostrar_nota(n: Nota, categoria: str) -> None:
 
 def tabela_notas(notas: list[Nota], cat: Categorizador, ano: int) -> None:
     if not notas:
-        info(f"nenhuma nota em {ano}. Use [bold]importar[/] para começar.")
+        info(f"nenhuma nota em {ano}. Cole aqui o link do QR Code ou arraste a foto do cupom para começar.")
         return
     t = Table(title=f"notas de {ano}", title_style=f"bold {DESTAQUE}", box=box.ROUNDED,
               border_style="grey37", header_style="bold")

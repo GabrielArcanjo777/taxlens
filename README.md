@@ -50,9 +50,11 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 
 ### Como importar uma nota
 
-1. **Foto do cupom:** `importar ~/Downloads/cupom.jpg` (o QR Code é lido com OpenCV)
-2. **Link do QR Code:** aponte a câmera do celular pro QR, copie o link e rode `importar "<link>"` (use aspas)
-3. **Página salva:** abra o link no navegador, salve como `.html` e rode `importar nota.html`
+No modo interativo basta **colar o link do QR Code** ou **arrastar a foto do cupom** (ou a página `.html` salva) para o terminal e apertar Enter. Não precisa digitar `importar`.
+
+1. **Foto do cupom:** arraste o arquivo, ou `importar ~/Downloads/cupom.jpg` (o QR Code é lido com OpenCV)
+2. **Link do QR Code:** aponte a câmera do celular pro QR, copie o link e cole no TaxLens
+3. **Página salva:** abra o link no navegador, salve como `.html` e arraste o arquivo
 
 Só a chave de 44 dígitos não basta: a consulta por chave na SEFAZ pede CAPTCHA.
 

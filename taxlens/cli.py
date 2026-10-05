@@ -236,6 +236,17 @@ def dividir_linha(linha: str) -> list[str]:
     return [p[1:-1] if len(p) >= 2 and p[0] == p[-1] and p[0] in "\"'" else p for p in partes]
 
 
+def entrada_direta(linha: str) -> str | None:
+    """Link ou arquivo colado/arrastado no terminal sem o comando: vira um importar."""
+    s = linha.strip().strip("\"'")
+    if s.lower().startswith(("http://", "https://")):
+        return s
+    try:
+        return s if Path(s).expanduser().is_file() else None
+    except (OSError, ValueError):
+        return None
+
+
 def ler_comando(demo: bool, tem_readline: bool) -> str:
     sufixo = " (demo)" if demo else ""
     if tem_readline:
@@ -270,7 +281,10 @@ def shell(app: App, parser: Parser, demo: bool) -> None:
             ui.banner(demo)
             continue
         try:
-            args = parser.parse_args(dividir_linha(linha))
+            if entrada := entrada_direta(linha):
+                args = argparse.Namespace(comando="importar", entradas=[entrada])
+            else:
+                args = parser.parse_args(dividir_linha(linha))
             if not args.comando:
                 continue
             app.executar(args)

@@ -114,6 +114,22 @@ class TestShell(Base):
         self.assertIn("não entendi o comando", t)
         self.assertIn("raio-x 2026", t)
 
+    def test_colar_link_ou_arrastar_arquivo_importa(self):
+        entradas = iter([f'"{FIXTURE}"', "sair"])  # arrastar o arquivo cola o caminho entre aspas
+        with mock.patch("builtins.input", lambda *a: next(entradas)), \
+             mock.patch.object(cli, "_configurar_readline", return_value=False), \
+             redirect_stdout(io.StringIO()):
+            self.assertEqual(self.rodar(), 0)
+        self.assertIn("nota importada", self.texto)
+        self.assertIn("SUPERMERCADO EXEMPLO LTDA", self.texto)
+
+    def test_entrada_direta(self):
+        url = "https://consultadfe.fazenda.rj.gov.br/consultaNFCe/QRCode?p=3326|2|1|1|ABC"
+        self.assertEqual(cli.entrada_direta(url), url)
+        self.assertEqual(cli.entrada_direta(f"'{FIXTURE}'"), str(FIXTURE))
+        self.assertIsNone(cli.entrada_direta("resumo 2026"))
+        self.assertIsNone(cli.entrada_direta("arquivo_que_nao_existe.jpg"))
+
     def test_ctrl_d_sai(self):
         with mock.patch("builtins.input", side_effect=EOFError), \
              mock.patch.object(cli, "_configurar_readline", return_value=False), \
