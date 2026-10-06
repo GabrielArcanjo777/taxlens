@@ -8,10 +8,22 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 
 from .banco import Repositorio
-from .modelos import Nota
+from .modelos import Compra, Nota
 
 CATEGORIAS = ["mercado", "farmacia", "combustivel", "alimentacao", "vestuario",
-              "eletronicos", "casa", "outros"]
+              "eletronicos", "casa", "servicos", "outros"]
+
+# Carga tributária aproximada no preço final, usada só para compras SEM nota (vindas do banco).
+# São médias grosseiras na linha da tabela do IBPT (Lei 12.741/2012). Quando você tem notas
+# suficientes de uma categoria, vale a média das suas próprias notas.
+ALIQUOTAS_PADRAO = {
+    "mercado": Decimal("0.22"), "farmacia": Decimal("0.30"), "combustivel": Decimal("0.38"),
+    "alimentacao": Decimal("0.28"), "vestuario": Decimal("0.35"), "eletronicos": Decimal("0.40"),
+    "casa": Decimal("0.35"), "servicos": Decimal("0.35"), "outros": Decimal("0.30"),
+}
+MIN_NOTAS_PARA_MEDIA = 3
+FOLGA_VALOR = Decimal("0.05")  # nota e compra do banco são a mesma se o valor bater (±5 centavos)
+FOLGA_DIAS = 1                 # ...e a data diferir no máximo 1 dia
 
 # palavras no nome da loja -> categoria (ordem importa: a primeira que bater vence)
 REGRAS = [
@@ -55,6 +67,9 @@ class ResumoAno:
     inss: Decimal = Decimal("0")
     salario_bruto: Decimal = Decimal("0")
     qtd_notas: int = 0
+    gasto_estimado: Decimal = Decimal("0")      # compras do banco sem nota
+    tributos_estimados: Decimal = Decimal("0")
+    qtd_compras_banco: int = 0
     meses_contracheque: int = 0
     por_categoria: dict[str, tuple[Decimal, Decimal]] = field(default_factory=dict)  # cat -> (gasto, tributo)
     por_mes: dict[int, Decimal] = field(default_factory=dict)  # mês -> imposto total
@@ -62,7 +77,7 @@ class ResumoAno:
 
     @property
     def total_impostos(self) -> Decimal:
-        return self.tributos_compras + self.irrf + self.inss
+        return self.tributos_compras + self.tributos_estimados + self.irrf + self.inss
 
     @property
     def percentual_salario(self) -> Decimal | None:
@@ -89,7 +104,8 @@ class CalculadoraImpostos:
         por_mes: dict[int, Decimal] = defaultdict(lambda: Decimal("0"))
         por_loja: dict[str, Decimal] = defaultdict(lambda: Decimal("0"))
 
-        for n in self.repo.notas_do_ano(ano):
+        notas = self.repo.notas_do_ano(ano)
+        for n in notas:
             r.qtd_notas += 1
             r.gasto_compras += n.valor_total
             r.tributos_compras += n.valor_tributos
@@ -98,6 +114,17 @@ class CalculadoraImpostos:
             por_cat[c][1] += n.valor_tributos
             por_mes[n.data_emissao.month] += n.valor_tributos
             por_loja[n.nome_loja] += n.valor_tributos
+
+        aliquotas = aliquotas_estimadas(notas, cat)
+        for cp in compras_sem_nota(self.repo.compras_do_ano(ano), notas):
+            trib = (cp.valor * aliquotas[cp.categoria]).quantize(Decimal("0.01"))
+            r.qtd_compras_banco += 1
+            r.gasto_estimado += cp.valor
+            r.tributos_estimados += trib
+            por_cat[cp.categoria][0] += cp.valor
+            por_cat[cp.categoria][1] += trib
+            por_mes[cp.data.month] += trib
+            por_loja[cp.descricao] += trib
 
         for cc in self.repo.contracheques_do_ano(ano):
             r.meses_contracheque += 1
@@ -111,3 +138,33 @@ class CalculadoraImpostos:
         r.por_mes = dict(sorted(por_mes.items()))
         r.top_lojas = sorted(por_loja.items(), key=lambda kv: kv[1], reverse=True)[:5]
         return r
+
+
+def aliquotas_estimadas(notas: list[Nota], cat: Categorizador) -> dict[str, Decimal]:
+    """Alíquota por categoria: média das suas notas (se houver o bastante) ou a padrão."""
+    soma: dict[str, list] = defaultdict(lambda: [Decimal("0"), Decimal("0"), 0])
+    for n in notas:
+        s = soma[cat.categoria(n)]
+        s[0] += n.valor_total
+        s[1] += n.valor_tributos
+        s[2] += 1
+    resultado = dict(ALIQUOTAS_PADRAO)
+    for c, (total, trib, qtd) in soma.items():
+        if qtd >= MIN_NOTAS_PARA_MEDIA and total > 0:
+            resultado[c] = trib / total
+    return resultado
+
+
+def compras_sem_nota(compras: list[Compra], notas: list[Nota]) -> list[Compra]:
+    """Tira as compras do banco que já têm nota importada (mesmo valor e data), para não contar duas vezes."""
+    livres = list(notas)
+    sobra = []
+    for cp in compras:
+        par = next((n for n in livres
+                    if abs(n.valor_total - cp.valor) <= FOLGA_VALOR
+                    and abs((n.data_emissao.date() - cp.data).days) <= FOLGA_DIAS), None)
+        if par is None:
+            sobra.append(cp)
+        else:
+            livres.remove(par)
+    return sobra

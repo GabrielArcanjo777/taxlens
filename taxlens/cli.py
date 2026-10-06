@@ -10,18 +10,21 @@ from __future__ import annotations
 import argparse
 import contextlib
 import csv
+import getpass
+import json
 import os
 import re
 import shlex
 import sys
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
-from . import __version__, ui
+from . import __version__, segredos, ui
 from .analise import CATEGORIAS, CalculadoraImpostos, Categorizador
 from .banco import NotaDuplicada, Repositorio, caminho_padrao
 from .coletores import ColetorQRCode, ErroColeta, ErroDefinitivo
+from .coletores.openfinance import UUID, ClientePluggy, ErroOpenFinance, compras
 from .coletores.pasta import pendentes
 from .demo import carregar_demo
 from .modelos import Contracheque, dinheiro, so_digitos
@@ -72,8 +75,11 @@ def montar_parser() -> Parser:
     s = sub.add_parser("importar", help="importa NFC-e por foto do QR, link ou HTML salvo")
     s.add_argument("entradas", nargs="+", metavar="entrada")
 
-    s = sub.add_parser("sincronizar", help="importa os cupons novos da sua pasta de cupons")
+    s = sub.add_parser("sincronizar", help="puxa as compras do banco (Open Finance) e os cupons da pasta")
     s.add_argument("pasta", nargs="?", help="pasta onde chegam as fotos (fica salva para as próximas vezes)")
+
+    s = sub.add_parser("banco", help="liga o TaxLens às suas contas pelo Meu Pluggy (Open Finance)")
+    s.add_argument("acao", choices=["conectar", "status", "desconectar"])
 
     s = sub.add_parser("contracheque", help="lança salário e descontos do mês")
     s.add_argument("mes", help="AAAA-MM")
@@ -110,9 +116,10 @@ def _decimal_br(v: Decimal) -> str:
 
 # ---------------------------------------------------------------- comandos
 class App:
-    def __init__(self, repo: Repositorio, caminho: Path):
+    def __init__(self, repo: Repositorio, caminho: Path, demo: bool = False):
         self.repo = repo
         self.caminho = caminho
+        self.demo = demo
         self.coletor = ColetorQRCode()
 
     def executar(self, args: argparse.Namespace) -> None:
@@ -142,7 +149,85 @@ class App:
                     continue
             self._salvar(notas, cat)
 
-    def _pasta_cupons(self, informada: str | None) -> Path:
+    def _sem_demo(self) -> None:
+        if self.demo:
+            raise ErroUso("no modo demo não dá para usar seus dados reais. Abra o taxlens sem --demo.")
+
+    # ---------- Open Finance ----------
+    def _itens_pluggy(self) -> list[str]:
+        try:
+            return list(json.loads(self.repo.config("pluggy_itens") or "[]"))
+        except ValueError:
+            return []
+
+    def cmd_banco(self, args):
+        self._sem_demo()
+        getattr(self, f"_banco_{args.acao}")()
+
+    def _banco_conectar(self):
+        ui.console.print(
+            "\n  [bold]Conectar seus bancos (Open Finance, grátis)[/]\n"
+            "  1. Crie sua conta em [bold]https://meu.pluggy.ai[/] e conecte seus bancos e cartões.\n"
+            "  2. Entre em [bold]https://dashboard.pluggy.ai[/] com a mesma conta, conecte o MeuPluggy\n"
+            "     pelo app Demo e copie o [bold]Client ID[/], o [bold]Client Secret[/] (em Applications)\n"
+            "     e o [bold]ID de cada conexão[/] (clicando nela na página Demo).\n"
+            "  O Client Secret fica no cofre do sistema (Gerenciador de Credenciais do Windows), não em arquivo.\n"
+        )
+        client_id = input("  Client ID: ").strip()
+        secret = getpass.getpass("  Client Secret (não aparece enquanto digita): ").strip()
+        itens = [i for i in re.split(r"[,;\s]+", input("  IDs das conexões (separe por vírgula): ")) if i]
+        if not client_id or not secret or not itens:
+            raise ErroUso("faltou informar Client ID, Client Secret ou as conexões")
+        invalidos = [i for i in itens if not UUID.match(i)]
+        if invalidos:
+            raise ErroUso(f"ID de conexão inválido: {invalidos[0]} (formato xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx)")
+        cliente = ClientePluggy(client_id, secret)
+        with ui.console.status(f"[{ui.DESTAQUE}]testando o acesso ao Meu Pluggy…", spinner="dots"):
+            try:
+                nomes = [str((cliente.item(i).get("connector") or {}).get("name") or i) for i in itens]
+            except ErroOpenFinance as e:
+                raise ErroUso(str(e)) from None
+        try:
+            segredos.salvar(client_id, secret)
+        except segredos.ErroCofre as e:
+            raise ErroUso(str(e)) from None
+        self.repo.definir_config("pluggy_itens", json.dumps(itens))
+        ui.ok(f"conectado: {', '.join(nomes)}. Agora é só rodar: sincronizar")
+
+    def _banco_status(self):
+        itens = self._itens_pluggy()
+        if not itens or not segredos.obter():
+            ui.info("nenhum banco conectado. Use: [bold]banco conectar[/]")
+            return
+        ultima = self.repo.config("pluggy_ultima") or "nunca"
+        ui.info(f"{len(itens)} {'conexão' if len(itens) == 1 else 'conexões'} no Meu Pluggy · "
+                f"última sincronização: {ui.escape(ultima)}")
+
+    def _banco_desconectar(self):
+        segredos.apagar()
+        for chave in ("pluggy_itens", "pluggy_ultima"):
+            self.repo.remover_config(chave)
+        ui.ok("banco desconectado. As compras já puxadas continuam no seu banco local.")
+
+    def _sincronizar_banco(self) -> None:
+        cred = segredos.obter()
+        itens = self._itens_pluggy()
+        ultima = self.repo.config("pluggy_ultima")
+        # repassa 10 dias para pegar compras que o banco lança atrasado
+        desde = date.fromisoformat(ultima) - timedelta(days=10) if ultima else date.today() - timedelta(days=365)
+        with ui.console.status(f"[{ui.DESTAQUE}]puxando suas compras do Open Finance…", spinner="dots"):
+            try:
+                lista, bancos = compras(ClientePluggy(*cred), itens, desde)
+            except ErroOpenFinance as e:
+                ui.erro(str(e))
+                return
+        novas = self.repo.salvar_compras(lista)
+        self.repo.definir_config("pluggy_ultima", date.today().isoformat())
+        ui.ok(f"{novas} {'compra nova' if novas == 1 else 'compras novas'} do banco "
+              f"({', '.join(bancos)}). Veja em: resumo")
+
+    # ---------- pasta de cupons ----------
+    def _pasta_cupons(self, informada: str | None) -> Path | None:
         if informada:
             pasta = Path(informada.strip().strip("\"'")).expanduser().resolve()
             if not pasta.is_dir():
@@ -150,17 +235,26 @@ class App:
             self.repo.definir_config("pasta_cupons", str(pasta))
             return pasta
         salva = self.repo.config("pasta_cupons")
-        pasta = Path(salva) if salva else PASTA_PADRAO
-        if not pasta.is_dir():
-            if salva:
-                raise ErroUso(f"a pasta de cupons {pasta} sumiu. Informe outra: sincronizar <pasta>")
-            pasta.mkdir(parents=True)
-            ui.info(f"criei a pasta {ui.escape(str(pasta))}. Coloque nela as fotos dos cupons, ou aponte "
-                    "para a pasta do Google Drive/OneDrive com: [bold]sincronizar <pasta>[/]")
-        return pasta
+        if salva:
+            if not Path(salva).is_dir():
+                raise ErroUso(f"a pasta de cupons {salva} sumiu. Informe outra: sincronizar <pasta>")
+            return Path(salva)
+        return PASTA_PADRAO if PASTA_PADRAO.is_dir() else None
 
     def cmd_sincronizar(self, args):
+        self._sem_demo()
+        tem_banco = bool(self._itens_pluggy() and segredos.obter())
         pasta = self._pasta_cupons(args.pasta)
+        if not tem_banco and pasta is None:
+            ui.info("nada configurado ainda. Para puxar tudo sozinho conecte seu banco: [bold]banco conectar[/]\n"
+                    "  (ou use uma pasta de cupons: [bold]sincronizar <pasta>[/])")
+            return
+        if tem_banco:
+            self._sincronizar_banco()
+        if pasta is not None:
+            self._sincronizar_pasta(pasta)
+
+    def _sincronizar_pasta(self, pasta: Path) -> None:
         fila = pendentes(pasta, self.repo.ids_processados())
         if not fila:
             ui.info(f"nada novo em {ui.escape(str(pasta))}")
@@ -248,7 +342,7 @@ class App:
 
 
 # ---------------------------------------------------------------- modo interativo
-COMANDOS_SHELL = ["importar", "sincronizar", "contracheque", "resumo", "notas", "exportar", "categoria",
+COMANDOS_SHELL = ["importar", "sincronizar", "banco", "contracheque", "resumo", "notas", "exportar", "categoria",
                   "remover", "ajuda", "limpar", "sair"]
 
 
@@ -377,7 +471,7 @@ def main(argv: list[str] | None = None) -> int:
         hoje = datetime.now()
         carregar_demo(repo, hoje.year, max(hoje.month - 1, 1))
 
-    app = App(repo, caminho)
+    app = App(repo, caminho, demo=args.demo)
     try:
         if args.comando:
             app.executar(args)

@@ -6,11 +6,11 @@ import contextlib
 import os
 import sqlite3
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 
-from .modelos import Contracheque, Item, Nota
+from .modelos import Compra, Contracheque, Item, Nota
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS nota (
@@ -40,6 +40,14 @@ CREATE TABLE IF NOT EXISTS arquivo_processado (
     nome       TEXT NOT NULL,
     quando     TEXT NOT NULL,
     resultado  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS compra (
+    id               TEXT PRIMARY KEY,
+    data             TEXT NOT NULL,
+    descricao        TEXT NOT NULL,
+    valor            TEXT NOT NULL,
+    categoria_banco  TEXT NOT NULL,
+    categoria        TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS config (
     chave  TEXT PRIMARY KEY,
@@ -143,6 +151,7 @@ class Repositorio:
     def anos_com_dados(self) -> list[int]:
         anos = {int(r[0]) for r in self.con.execute("SELECT DISTINCT substr(data_emissao,1,4) FROM nota")}
         anos |= {int(r[0]) for r in self.con.execute("SELECT DISTINCT substr(mes,1,4) FROM contracheque")}
+        anos |= {int(r[0]) for r in self.con.execute("SELECT DISTINCT substr(data,1,4) FROM compra")}
         return sorted(anos)
 
     # ---------- contracheques ----------
@@ -180,6 +189,26 @@ class Repositorio:
                 (ident, nome, datetime.now().isoformat(timespec="seconds"), resultado),
             )
 
+    # ---------- compras do banco (Open Finance) ----------
+    def salvar_compras(self, compras: list[Compra]) -> int:
+        """Grava (ou atualiza) as compras; devolve quantas eram novas."""
+        existentes = {r[0] for r in self.con.execute("SELECT id FROM compra")}
+        with self._transacao():
+            self.con.executemany(
+                "INSERT OR REPLACE INTO compra VALUES (?,?,?,?,?,?)",
+                [(c.id, c.data.isoformat(), c.descricao, str(c.valor), c.categoria_banco, c.categoria)
+                 for c in compras],
+            )
+        return sum(1 for c in compras if c.id not in existentes)
+
+    def compras_do_ano(self, ano: int) -> list[Compra]:
+        return [
+            Compra(i, date.fromisoformat(d), desc, Decimal(v), cb, c)
+            for i, d, desc, v, cb, c in self.con.execute(
+                "SELECT * FROM compra WHERE substr(data, 1, 4) = ? ORDER BY data", (str(ano),)
+            )
+        ]
+
     # ---------- configurações ----------
     def config(self, chave: str) -> str | None:
         linha = self.con.execute("SELECT valor FROM config WHERE chave = ?", (chave,)).fetchone()
@@ -188,6 +217,10 @@ class Repositorio:
     def definir_config(self, chave: str, valor: str) -> None:
         with self._transacao():
             self.con.execute("INSERT OR REPLACE INTO config VALUES (?,?)", (chave, valor))
+
+    def remover_config(self, chave: str) -> None:
+        with self._transacao():
+            self.con.execute("DELETE FROM config WHERE chave = ?", (chave,))
 
     def fechar(self) -> None:
         self.con.close()

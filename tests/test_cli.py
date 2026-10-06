@@ -9,7 +9,7 @@ from unittest import mock
 
 from rich.console import Console
 
-from taxlens import cli, ui
+from taxlens import cli, segredos, ui
 from taxlens.banco import Repositorio
 
 from .test_modelos_parser import FIXTURE
@@ -23,6 +23,14 @@ class Base(unittest.TestCase):
         self.saida = io.StringIO()
         self.console_original = ui.console
         ui.console = Console(file=self.saida, width=120, color_system=None, force_terminal=False)
+        # cofre de credenciais falso: os testes nunca tocam no cofre real do sistema
+        self.cofre = {}
+        for nome, func in (("obter", lambda: self.cofre.get("pluggy")),
+                           ("salvar", lambda i, sec: self.cofre.__setitem__("pluggy", (i, sec))),
+                           ("apagar", lambda: self.cofre.pop("pluggy", None))):
+            patch = mock.patch.object(segredos, nome, func)
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def tearDown(self):
         ui.console = self.console_original

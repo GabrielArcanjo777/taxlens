@@ -35,7 +35,7 @@ VIOLETA = "#7B61FF"
 NOMES_CATEGORIA = {
     "mercado": "Mercado", "farmacia": "Farmácia", "combustivel": "Combustível",
     "alimentacao": "Alimentação", "vestuario": "Vestuário", "eletronicos": "Eletrônicos",
-    "casa": "Casa", "outros": "Outros",
+    "casa": "Casa", "servicos": "Serviços", "outros": "Outros",
 }
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
 
@@ -115,7 +115,8 @@ def banner(demo: bool = False) -> None:
 
 COMANDOS = [
     ("<cole o link ou arraste a foto>", "importa a nota direto, sem digitar nada antes"),
-    ("sincronizar [pasta]", "importa os cupons novos que chegaram na pasta (foto do celular via Drive/OneDrive)"),
+    ("sincronizar", "puxa sozinho as compras do banco (Open Finance) e os cupons da pasta"),
+    ("banco conectar|status|desconectar", "liga o TaxLens ao Meu Pluggy (Open Finance, grátis)"),
     ("importar <foto|link|arquivo.html>", "importa uma NFC-e pelo QR Code (foto ou link) ou pela página salva"),
     ("contracheque <AAAA-MM> --bruto X --inss Y --irrf Z", "lança o salário e os descontos do mês"),
     ("resumo [ano]", "painel com tudo que você pagou de imposto no ano"),
@@ -174,8 +175,8 @@ def tabela_notas(notas: list[Nota], cat: Categorizador, ano: int) -> None:
 
 
 def painel_resumo(r: ResumoAno) -> None:
-    if not r.qtd_notas and not r.meses_contracheque:
-        info(f"sem dados em {r.ano}. Importe notas ou lance um contracheque.")
+    if not r.qtd_notas and not r.meses_contracheque and not r.qtd_compras_banco:
+        info(f"sem dados em {r.ano}. Rode [bold]sincronizar[/], importe notas ou lance um contracheque.")
         return
 
     # ---- números grandes ----
@@ -189,11 +190,18 @@ def painel_resumo(r: ResumoAno) -> None:
     topo.add_row("", "")
     notas = "nota" if r.qtd_notas == 1 else "notas"
     meses = "mês" if r.meses_contracheque == 1 else "meses"
-    topo.add_row(f"nas compras ({r.qtd_notas} {notas})", brl(r.tributos_compras))
+    if r.qtd_notas or not r.qtd_compras_banco:
+        topo.add_row(f"nas compras com nota ({r.qtd_notas} {notas})", brl(r.tributos_compras))
+    if r.qtd_compras_banco:
+        compras = "compra" if r.qtd_compras_banco == 1 else "compras"
+        topo.add_row(f"nas compras do banco ({r.qtd_compras_banco} {compras}, estimado)",
+                     brl(r.tributos_estimados))
     topo.add_row(f"INSS ({r.meses_contracheque} {meses})", brl(r.inss))
     topo.add_row("imposto de renda", brl(r.irrf))
-    if r.gasto_compras:
-        topo.add_row("de tudo que você comprou", pct(r.tributos_compras / r.gasto_compras * 100) + " era imposto")
+    gasto = r.gasto_compras + r.gasto_estimado
+    if gasto:
+        imposto = r.tributos_compras + r.tributos_estimados
+        topo.add_row("de tudo que você comprou", pct(imposto / gasto * 100) + " era imposto")
 
     partes: list = [topo]
 
@@ -230,4 +238,8 @@ def painel_resumo(r: ResumoAno) -> None:
 
     console.print(Panel(Group(*partes), title=f"[bold]raio-x {r.ano}[/]", title_align="left",
                         border_style=VIOLETA, box=box.ROUNDED, padding=(1, 2), expand=False))
-    console.print("  [grey50]* tributos das compras = valor aproximado informado na nota (Lei 12.741/2012)[/]\n")
+    console.print("  [grey50]* tributos das compras = valor aproximado informado na nota (Lei 12.741/2012)[/]")
+    if r.qtd_compras_banco:
+        console.print("  [grey50]* compras do banco sem nota: imposto estimado pela categoria "
+                      "(média das suas notas ou da tabela do IBPT)[/]")
+    console.print()

@@ -86,12 +86,20 @@ class TestSincronizar(Base):
             self.rodar("sincronizar")
         self.assertIn("1 nota nova de 1 arquivo", self.texto)
 
-    def test_cria_pasta_padrao(self):
+    def test_sem_nada_configurado_explica(self):
         padrao = self.dir / "home" / "TaxLens" / "cupons"
         with mock.patch.object(cli, "PASTA_PADRAO", padrao):
             self.assertEqual(self.rodar("sincronizar"), 0)
-        self.assertTrue(padrao.is_dir())
-        self.assertIn("criei a pasta", self.texto)
+        self.assertFalse(padrao.exists())  # não cria pasta sem você pedir
+        self.assertIn("banco conectar", self.texto)
+
+    def test_usa_pasta_padrao_se_existir(self):
+        padrao = self.dir / "home" / "TaxLens" / "cupons"
+        padrao.mkdir(parents=True)
+        shutil.copy(FIXTURE, padrao / "nota.html")
+        with mock.patch.object(cli, "PASTA_PADRAO", padrao):
+            self.assertEqual(self.rodar("sincronizar"), 0)
+        self.assertIn("1 nota nova", self.texto)
 
     def test_pasta_inexistente(self):
         self.assertEqual(self.rodar("sincronizar", str(self.dir / "nao existe")), 2)

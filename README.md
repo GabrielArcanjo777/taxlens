@@ -6,7 +6,7 @@
 
 > Quanto do seu dinheiro vira imposto.
 
-TaxLens lê as notas fiscais do seu CPF (NFC-e), junta com o seu contracheque e mostra, direto no terminal, quanto você pagou de imposto no ano: total, % do salário, dias trabalhando pro governo, por categoria, por mês e por loja.
+TaxLens puxa sozinho as suas compras do banco (Open Finance), lê as notas fiscais (NFC-e), junta com o seu contracheque e mostra, direto no terminal, quanto você pagou de imposto no ano: total, % do salário, dias trabalhando pro governo, por categoria, por mês e por loja.
 
 Tudo roda **local**: os dados ficam num SQLite no seu computador (`~/.taxlens/taxlens.db`).
 
@@ -40,7 +40,8 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 
 | comando | o que faz |
 | --- | --- |
-| `sincronizar [pasta]` | importa os cupons novos que chegaram na pasta de cupons |
+| `banco conectar` | liga o TaxLens às suas contas e cartões pelo Meu Pluggy (uma vez só) |
+| `sincronizar` | puxa as compras novas do banco e os cupons novos da pasta |
 | `importar <foto\|link\|arquivo.html>` | importa uma NFC-e |
 | `contracheque 2026-09 --bruto 2800 --inss 229,41 --irrf 0` | lança o mês |
 | `resumo [ano]` | painel com o raio-x do ano |
@@ -49,9 +50,20 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 | `categoria <cnpj> <categoria>` | corrige a categoria de uma loja |
 | `remover <chave>` | apaga uma nota |
 
-### Automático: pasta de cupons
+### Automático: puxar do banco (Open Finance)
 
-Não existe (ainda) um site oficial onde o consumidor do RJ veja todas as NFC-e do próprio CPF: a SEFAZ-RJ só consulta pela chave do cupom, e a Plataforma da Reforma Tributária (consumo.tributos.gov.br) não mostra notas para pessoa física. Então o caminho automático é a **pasta de cupons**:
+Não existe (ainda) um site oficial onde o consumidor do RJ veja todas as NFC-e do próprio CPF: a SEFAZ-RJ só consulta pela chave do cupom, e a Plataforma da Reforma Tributária (consumo.tributos.gov.br) não mostra notas para pessoa física. Mas toda compra passa pelo banco. O TaxLens usa o **[Meu Pluggy](https://meu.pluggy.ai)** (gratuito para uso pessoal, até 5 conexões, autorizado pelo Banco Central) para puxar as compras do cartão, débito e Pix:
+
+1. Crie sua conta em [meu.pluggy.ai](https://meu.pluggy.ai) e conecte seus bancos e cartões (a autorização é feita por você, no app do banco).
+2. Entre em [dashboard.pluggy.ai](https://dashboard.pluggy.ai) com a mesma conta, conecte o **MeuPluggy** pelo app Demo e copie o **Client ID**, o **Client Secret** (em Applications) e o **ID de cada conexão**.
+3. Rode `taxlens banco conectar` e cole esses dados. O Client Secret vai para o cofre do sistema (Gerenciador de Credenciais do Windows), nunca para arquivo.
+4. Daí em diante é só `taxlens sincronizar`.
+
+Compras do banco não trazem nota, então o imposto delas é **estimado** pela categoria: com 3 notas ou mais de uma categoria, vale a média das suas notas; antes disso, uma média aproximada na linha da tabela do IBPT. Quando a mesma compra também tem nota importada (mesmo valor e data), vale o valor exato da nota e a compra não é contada duas vezes. Transferências, Pix para pessoas, salário, investimentos e pagamento de fatura ficam de fora.
+
+### Plano B: pasta de cupons
+
+Para ter o valor exato do cupom sem digitar nada:
 
 1. Instale o Google Drive ou o OneDrive no PC e escolha uma pasta sincronizada, por exemplo `Drive\Cupons`.
 2. No celular, tire a foto do cupom (com o QR Code nítido) e salve nessa pasta pelo app do Drive/OneDrive.
@@ -73,7 +85,8 @@ Só a chave de 44 dígitos não basta: a consulta por chave na SEFAZ pede CAPTCH
 
 ```
 taxlens/
-  coletores/   # interface Coletor + ColetorQRCode + pasta de cupons (sincronizar)
+  coletores/   # Coletor: QR Code, pasta de cupons e Open Finance (Meu Pluggy)
+  segredos.py  # credenciais no cofre do sistema (keyring)
   parsers/     # leitura da página de consulta da NFC-e
   modelos.py   # Nota, Item, Contracheque
   banco.py     # Repositorio (SQLite local)
@@ -99,7 +112,7 @@ A CI roda tudo isso em Linux e Windows, Python 3.10 a 3.13.
 
 ## Privacidade e segurança
 
-Seus dados nunca saem do computador, e o TaxLens só acessa sites `*.gov.br`. Detalhes em [SECURITY.md](SECURITY.md).
+Seus dados ficam só no seu computador. O TaxLens só acessa sites `*.gov.br` e, se você conectar o banco, a API do Meu Pluggy. Detalhes em [SECURITY.md](SECURITY.md).
 
 ## Limitações
 
@@ -109,7 +122,8 @@ Seus dados nunca saem do computador, e o TaxLens só acessa sites `*.gov.br`. De
 ## Roadmap
 
 - [x] MVP: QR Code, contracheque, resumo no terminal
-- [x] Sincronizar automático pela pasta de cupons (foto do celular via Drive/OneDrive)
+- [x] Sincronizar automático pelo banco (Open Finance via Meu Pluggy)
+- [x] Pasta de cupons (foto do celular via Drive/OneDrive)
 - [ ] Coletor da Plataforma da Reforma Tributária, quando ela passar a mostrar notas para pessoa física (out/2026: ainda não mostra)
 - [ ] Coletor de NF-e via web service da SEFAZ com e-CPF
 - [x] Exportar CSV

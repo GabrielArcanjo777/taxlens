@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
 _MILHAR_SEM_DECIMAL = re.compile(r"^-?\d{1,3}(\.\d{3})+$")  # "2.800" ou "1.234.567"
@@ -87,6 +87,18 @@ class Nota:
         if not self.valor_total:
             return Decimal("0")
         return self.valor_tributos / self.valor_total * 100
+
+
+@dataclass
+class Compra:
+    """Compra vinda do banco (Open Finance). Não tem nota: o imposto é estimado pela categoria."""
+
+    id: str
+    data: date
+    descricao: str
+    valor: Decimal         # sempre positivo
+    categoria_banco: str   # como o banco/Pluggy classificou
+    categoria: str         # categoria do TaxLens
 
 
 @dataclass
