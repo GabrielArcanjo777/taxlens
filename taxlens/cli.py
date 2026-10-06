@@ -21,11 +21,13 @@ from pathlib import Path
 from . import __version__, ui
 from .analise import CATEGORIAS, CalculadoraImpostos, Categorizador
 from .banco import NotaDuplicada, Repositorio, caminho_padrao
-from .coletores import ColetorQRCode, ErroColeta
+from .coletores import ColetorQRCode, ErroColeta, ErroDefinitivo
+from .coletores.pasta import pendentes
 from .demo import carregar_demo
 from .modelos import Contracheque, dinheiro, so_digitos
 
 WINDOWS = os.name == "nt"
+PASTA_PADRAO = Path.home() / "TaxLens" / "cupons"
 
 
 class ErroUso(Exception):
@@ -70,6 +72,9 @@ def montar_parser() -> Parser:
     s = sub.add_parser("importar", help="importa NFC-e por foto do QR, link ou HTML salvo")
     s.add_argument("entradas", nargs="+", metavar="entrada")
 
+    s = sub.add_parser("sincronizar", help="importa os cupons novos da sua pasta de cupons")
+    s.add_argument("pasta", nargs="?", help="pasta onde chegam as fotos (fica salva para as próximas vezes)")
+
     s = sub.add_parser("contracheque", help="lança salário e descontos do mês")
     s.add_argument("mes", help="AAAA-MM")
     s.add_argument("--bruto", required=True)
@@ -113,6 +118,19 @@ class App:
     def executar(self, args: argparse.Namespace) -> None:
         getattr(self, f"cmd_{args.comando}")(args)
 
+    def _salvar(self, notas, cat: Categorizador) -> int:
+        """Salva e mostra as notas; devolve quantas eram novas."""
+        novas = 0
+        for n in notas:
+            try:
+                self.repo.salvar_nota(n)
+            except NotaDuplicada:
+                ui.aviso(f"essa nota já estava importada ({n.nome_loja}, {n.data_emissao:%d/%m/%Y})")
+                continue
+            ui.mostrar_nota(n, cat.categoria(n))
+            novas += 1
+        return novas
+
     def cmd_importar(self, args):
         cat = Categorizador(self.repo.categorias_manuais())
         for entrada in args.entradas:
@@ -122,13 +140,51 @@ class App:
                 except ErroColeta as e:
                     ui.erro(str(e))
                     continue
-            for n in notas:
+            self._salvar(notas, cat)
+
+    def _pasta_cupons(self, informada: str | None) -> Path:
+        if informada:
+            pasta = Path(informada.strip().strip("\"'")).expanduser().resolve()
+            if not pasta.is_dir():
+                raise ErroUso(f"a pasta {pasta} não existe")
+            self.repo.definir_config("pasta_cupons", str(pasta))
+            return pasta
+        salva = self.repo.config("pasta_cupons")
+        pasta = Path(salva) if salva else PASTA_PADRAO
+        if not pasta.is_dir():
+            if salva:
+                raise ErroUso(f"a pasta de cupons {pasta} sumiu. Informe outra: sincronizar <pasta>")
+            pasta.mkdir(parents=True)
+            ui.info(f"criei a pasta {ui.escape(str(pasta))}. Coloque nela as fotos dos cupons, ou aponte "
+                    "para a pasta do Google Drive/OneDrive com: [bold]sincronizar <pasta>[/]")
+        return pasta
+
+    def cmd_sincronizar(self, args):
+        pasta = self._pasta_cupons(args.pasta)
+        fila = pendentes(pasta, self.repo.ids_processados())
+        if not fila:
+            ui.info(f"nada novo em {ui.escape(str(pasta))}")
+            return
+        cat = Categorizador(self.repo.categorias_manuais())
+        novas, problemas = 0, []
+        for i, item in enumerate(fila, 1):
+            rotulo = f"[{ui.DESTAQUE}]lendo {ui.escape(item.nome)} ({i}/{len(fila)})…"
+            with ui.console.status(rotulo, spinner="dots"):
                 try:
-                    self.repo.salvar_nota(n)
-                except NotaDuplicada:
-                    ui.aviso(f"essa nota já estava importada ({n.nome_loja}, {n.data_emissao:%d/%m/%Y})")
+                    notas = self.coletor.coletar(item.entrada)
+                except ErroDefinitivo as e:  # não adianta tentar de novo: marca e segue
+                    self.repo.marcar_processado(item.id, item.nome, f"ignorado: {e}")
+                    problemas.append(f"{item.nome}: {e}")
                     continue
-                ui.mostrar_nota(n, cat.categoria(n))
+                except ErroColeta as e:  # SEFAZ fora do ar etc.: tenta de novo na próxima
+                    problemas.append(f"{item.nome}: {e} (tento de novo na próxima)")
+                    continue
+            novas += self._salvar(notas, cat)
+            self.repo.marcar_processado(item.id, item.nome, "ok")
+        ui.ok(f"{novas} {'nota nova' if novas == 1 else 'notas novas'} de {len(fila)} "
+              f"{'arquivo' if len(fila) == 1 else 'arquivos'} em {pasta}")
+        for p in problemas:
+            ui.aviso(p)
 
     def cmd_contracheque(self, args):
         mes = args.mes.strip()
@@ -192,7 +248,7 @@ class App:
 
 
 # ---------------------------------------------------------------- modo interativo
-COMANDOS_SHELL = ["importar", "contracheque", "resumo", "notas", "exportar", "categoria",
+COMANDOS_SHELL = ["importar", "sincronizar", "contracheque", "resumo", "notas", "exportar", "categoria",
                   "remover", "ajuda", "limpar", "sair"]
 
 

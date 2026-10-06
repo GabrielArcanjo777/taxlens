@@ -115,6 +115,7 @@ def banner(demo: bool = False) -> None:
 
 COMANDOS = [
     ("<cole o link ou arraste a foto>", "importa a nota direto, sem digitar nada antes"),
+    ("sincronizar [pasta]", "importa os cupons novos que chegaram na pasta (foto do celular via Drive/OneDrive)"),
     ("importar <foto|link|arquivo.html>", "importa uma NFC-e pelo QR Code (foto ou link) ou pela página salva"),
     ("contracheque <AAAA-MM> --bruto X --inss Y --irrf Z", "lança o salário e os descontos do mês"),
     ("resumo [ano]", "painel com tudo que você pagou de imposto no ano"),

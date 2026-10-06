@@ -35,6 +35,16 @@ CREATE TABLE IF NOT EXISTS categoria_loja (
     cnpj       TEXT PRIMARY KEY,
     categoria  TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS arquivo_processado (
+    id         TEXT PRIMARY KEY,
+    nome       TEXT NOT NULL,
+    quando     TEXT NOT NULL,
+    resultado  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS config (
+    chave  TEXT PRIMARY KEY,
+    valor  TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS contracheque (
     mes            TEXT PRIMARY KEY,
     salario_bruto  TEXT NOT NULL,
@@ -158,6 +168,26 @@ class Repositorio:
 
     def categorias_manuais(self) -> dict[str, str]:
         return dict(self.con.execute("SELECT cnpj, categoria FROM categoria_loja"))
+
+    # ---------- sincronização ----------
+    def ids_processados(self) -> set[str]:
+        return {r[0] for r in self.con.execute("SELECT id FROM arquivo_processado")}
+
+    def marcar_processado(self, ident: str, nome: str, resultado: str) -> None:
+        with self._transacao():
+            self.con.execute(
+                "INSERT OR REPLACE INTO arquivo_processado VALUES (?,?,?,?)",
+                (ident, nome, datetime.now().isoformat(timespec="seconds"), resultado),
+            )
+
+    # ---------- configurações ----------
+    def config(self, chave: str) -> str | None:
+        linha = self.con.execute("SELECT valor FROM config WHERE chave = ?", (chave,)).fetchone()
+        return linha[0] if linha else None
+
+    def definir_config(self, chave: str, valor: str) -> None:
+        with self._transacao():
+            self.con.execute("INSERT OR REPLACE INTO config VALUES (?,?)", (chave, valor))
 
     def fechar(self) -> None:
         self.con.close()

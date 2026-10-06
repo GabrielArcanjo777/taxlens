@@ -40,6 +40,7 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 
 | comando | o que faz |
 | --- | --- |
+| `sincronizar [pasta]` | importa os cupons novos que chegaram na pasta de cupons |
 | `importar <foto\|link\|arquivo.html>` | importa uma NFC-e |
 | `contracheque 2026-09 --bruto 2800 --inss 229,41 --irrf 0` | lança o mês |
 | `resumo [ano]` | painel com o raio-x do ano |
@@ -48,7 +49,17 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 | `categoria <cnpj> <categoria>` | corrige a categoria de uma loja |
 | `remover <chave>` | apaga uma nota |
 
-### Como importar uma nota
+### Automático: pasta de cupons
+
+Não existe (ainda) um site oficial onde o consumidor do RJ veja todas as NFC-e do próprio CPF: a SEFAZ-RJ só consulta pela chave do cupom, e a Plataforma da Reforma Tributária (consumo.tributos.gov.br) não mostra notas para pessoa física. Então o caminho automático é a **pasta de cupons**:
+
+1. Instale o Google Drive ou o OneDrive no PC e escolha uma pasta sincronizada, por exemplo `Drive\Cupons`.
+2. No celular, tire a foto do cupom (com o QR Code nítido) e salve nessa pasta pelo app do Drive/OneDrive.
+3. No PC, rode `taxlens sincronizar "<caminho da pasta>"` uma vez. Depois é só `taxlens sincronizar`: ele lembra a pasta, importa as fotos novas e pula as que já foram lidas (mesmo se renomeadas).
+
+Também vale salvar na pasta páginas `.html` da nota ou um `.txt` com links do QR Code (um por linha). Sem pasta configurada, o TaxLens usa `~/TaxLens/cupons`.
+
+### Como importar uma nota avulsa
 
 No modo interativo basta **colar o link do QR Code** ou **arrastar a foto do cupom** (ou a página `.html` salva) para o terminal e apertar Enter. Não precisa digitar `importar`.
 
@@ -62,7 +73,7 @@ Só a chave de 44 dígitos não basta: a consulta por chave na SEFAZ pede CAPTCH
 
 ```
 taxlens/
-  coletores/   # interface Coletor + ColetorQRCode (v2: gov.br, v3: NFeDistribuicaoDFe)
+  coletores/   # interface Coletor + ColetorQRCode + pasta de cupons (sincronizar)
   parsers/     # leitura da página de consulta da NFC-e
   modelos.py   # Nota, Item, Contracheque
   banco.py     # Repositorio (SQLite local)
@@ -98,7 +109,8 @@ Seus dados nunca saem do computador, e o TaxLens só acessa sites `*.gov.br`. De
 ## Roadmap
 
 - [x] MVP: QR Code, contracheque, resumo no terminal
-- [ ] Coletor da Plataforma da Reforma Tributária (gov.br, login feito pelo usuário)
+- [x] Sincronizar automático pela pasta de cupons (foto do celular via Drive/OneDrive)
+- [ ] Coletor da Plataforma da Reforma Tributária, quando ela passar a mostrar notas para pessoa física (out/2026: ainda não mostra)
 - [ ] Coletor de NF-e via web service da SEFAZ com e-CPF
 - [x] Exportar CSV
 - [ ] Relatório em PDF

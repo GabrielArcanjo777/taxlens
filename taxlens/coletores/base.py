@@ -11,6 +11,10 @@ class ErroColeta(Exception):
     pass
 
 
+class ErroDefinitivo(ErroColeta):
+    """Tentar de novo não adianta (foto sem QR Code, link fora do governo, arquivo grande demais)."""
+
+
 class Coletor(ABC):
     nome: str = "coletor"
 

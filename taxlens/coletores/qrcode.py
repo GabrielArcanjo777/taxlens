@@ -14,7 +14,7 @@ from urllib.parse import parse_qs, urljoin, urlparse
 
 from ..modelos import Nota, so_digitos
 from ..parsers.nfce import ErroParse, parse_html
-from .base import Coletor, ErroColeta
+from .base import Coletor, ErroColeta, ErroDefinitivo
 
 EXT_IMAGEM = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
 EXT_HTML = {".html", ".htm"}
@@ -55,7 +55,7 @@ def chave_da_url(url: str) -> str:
 def ler_qrcode(caminho: Path) -> str:
     """Lê o QR Code de uma foto usando o detector do OpenCV."""
     if caminho.stat().st_size > MAX_IMAGEM:
-        raise ErroColeta("imagem grande demais (máx. 20 MB)")
+        raise ErroDefinitivo("imagem grande demais (máx. 20 MB)")
     try:
         import cv2
         import numpy as np
@@ -65,10 +65,10 @@ def ler_qrcode(caminho: Path) -> str:
     # imdecode a partir dos bytes funciona com caminhos com acento no Windows (imread não)
     img = cv2.imdecode(np.frombuffer(caminho.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
     if img is None:
-        raise ErroColeta(f"não consegui abrir a imagem {caminho.name}")
+        raise ErroDefinitivo(f"não consegui abrir a imagem {caminho.name}")
     h, w = img.shape[:2]
     if h * w > MAX_PIXELS:
-        raise ErroColeta("imagem com resolução grande demais")
+        raise ErroDefinitivo("imagem com resolução grande demais")
 
     detector = cv2.QRCodeDetector()
     # tenta a imagem original, em cinza e ampliada (fotos de celular costumam ser difíceis)
@@ -79,14 +79,14 @@ def ler_qrcode(caminho: Path) -> str:
         texto, _, _ = detector.detectAndDecode(t)
         if texto:
             return texto
-    raise ErroColeta("não achei um QR Code legível na foto (tente uma foto mais de perto e sem reflexo)")
+    raise ErroDefinitivo("não achei um QR Code legível na foto (tente uma foto mais de perto e sem reflexo)")
 
 
 def baixar_pagina(url: str) -> str:
     import requests
 
     if not url_permitida(url):
-        raise ErroColeta("por segurança, o TaxLens só acessa links de sites do governo (*.gov.br)")
+        raise ErroDefinitivo("por segurança, o TaxLens só acessa links de sites do governo (*.gov.br)")
     sessao = requests.Session()
     sessao.headers["User-Agent"] = USER_AGENT
     try:
@@ -124,7 +124,7 @@ class ColetorQRCode(Coletor):
 
         if eh_arquivo and caminho.suffix.lower() in EXT_HTML:
             if caminho.stat().st_size > MAX_HTML:
-                raise ErroColeta("arquivo HTML grande demais (máx. 5 MB)")
+                raise ErroDefinitivo("arquivo HTML grande demais (máx. 5 MB)")
             return [self._parse(caminho.read_text(encoding="utf-8", errors="replace"))]
 
         if eh_arquivo and caminho.suffix.lower() in EXT_IMAGEM:
@@ -134,11 +134,11 @@ class ColetorQRCode(Coletor):
             return [self._parse(baixar_pagina(entrada), chave_da_url(entrada))]
 
         if len(so_digitos(entrada)) == 44:
-            raise ErroColeta(
+            raise ErroDefinitivo(
                 "só a chave não basta: a consulta por chave na SEFAZ pede CAPTCHA. "
                 "Use a foto do QR Code ou o link dele (abra a câmera do celular no QR e copie o link)."
             )
-        raise ErroColeta("não reconheci a entrada. Use: foto do cupom, link do QR Code ou arquivo .html salvo")
+        raise ErroDefinitivo("não reconheci a entrada. Use: foto do cupom, link do QR Code ou arquivo .html salvo")
 
     def _parse(self, html: str, chave_hint: str = "") -> Nota:
         try:
