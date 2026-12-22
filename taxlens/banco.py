@@ -72,12 +72,16 @@ class NotaDuplicada(Exception):
     pass
 
 
-def _proteger(caminho: Path) -> None:
-    """No Linux/macOS deixa a pasta e o banco legíveis só pelo dono (no Windows o perfil já é privado)."""
+def _proteger(caminho: Path, pasta_do_taxlens: bool) -> None:
+    """No Linux/macOS deixa o banco legível só pelo dono (no Windows o perfil já é privado).
+
+    A pasta só é fechada quando é do TaxLens: com --db numa pasta que já existia, ela pode ser compartilhada.
+    """
     if os.name != "posix":
         return
     try:
-        os.chmod(caminho.parent, 0o700)
+        if pasta_do_taxlens:
+            os.chmod(caminho.parent, 0o700)
         os.chmod(caminho, 0o600)
     except OSError:
         pass
@@ -88,12 +92,17 @@ class Repositorio:
         caminho = Path(caminho) if caminho else caminho_padrao()
         em_disco = str(caminho) != ":memory:"
         if em_disco:
+            pasta_do_taxlens = not caminho.parent.exists() or caminho.parent == Path.home() / ".taxlens"
             caminho.parent.mkdir(parents=True, exist_ok=True)
         self.con = sqlite3.connect(str(caminho))
         if em_disco:
-            _proteger(caminho)
-        self.con.execute("PRAGMA foreign_keys = ON")
-        self.con.executescript(SCHEMA)
+            _proteger(caminho, pasta_do_taxlens)
+        try:
+            self.con.execute("PRAGMA foreign_keys = ON")
+            self.con.executescript(SCHEMA)
+        except sqlite3.Error:  # o arquivo não é um banco SQLite
+            self.con.close()
+            raise
         self._em_lote = False
 
     @contextlib.contextmanager
@@ -129,6 +138,10 @@ class Repositorio:
         with self._transacao():
             cur = self.con.execute("DELETE FROM nota WHERE chave = ?", (chave,))
         return cur.rowcount > 0
+
+    def chaves_com_final(self, final: str) -> list[str]:
+        return [r[0] for r in self.con.execute("SELECT chave FROM nota WHERE substr(chave, -length(?)) = ?",
+                                               (final, final))]
 
     def notas_do_ano(self, ano: int) -> list[Nota]:
         linhas = self.con.execute(

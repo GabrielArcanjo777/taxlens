@@ -26,14 +26,15 @@ FOLGA_VALOR = Decimal("0.05")  # nota e compra do banco são a mesma se o valor 
 FOLGA_DIAS = 1                 # ...e a data diferir no máximo 1 dia
 
 # palavras no nome da loja -> categoria (ordem importa: a primeira que bater vence)
+# espaço na frente ou atrás = palavra inteira (" RAIA" não pega "PRAIA")
 REGRAS = [
-    ("farmacia", ["DROGA", "FARMA", "PACHECO", "RAIA", "VENANCIO", "PAGUE MENOS"]),
+    ("farmacia", ["DROGA", "FARMA", "PACHECO", " RAIA", "VENANCIO", "PAGUE MENOS"]),
     ("combustivel", ["POSTO", "COMBUST", "PETROBRAS", "IPIRANGA", "SHELL", "AUTO POSTO"]),
     ("mercado", ["SUPERMERC", "MERCADO", "ATACAD", "ASSAI", "GUANABARA", "PREZUNIC",
                  "CARREFOUR", "MUNDIAL", "HORTIFRUTI", "SENDAS", "EXTRA", "PAO DE ACUCAR"]),
-    ("alimentacao", ["RESTAUR", "LANCH", "PIZZ", "BURGER", "PADARIA", "PANIF", "BAR ",
+    ("alimentacao", ["RESTAUR", "LANCH", "PIZZ", "BURGER", "PADARIA", "PANIF", " BAR ",
                      "CAFE", "SUBWAY", "MCDONALD", "BOB'S", "BOBS", "IFOOD"]),
-    ("vestuario", ["CALCAD", "MODA", "CONFEC", "RENNER", "RIACHUELO", "C&A", "CEA ", "HERING", "CENTAURO"]),
+    ("vestuario", ["CALCAD", "MODA", "CONFEC", "RENNER", "RIACHUELO", "C&A", " CEA ", "HERING", "CENTAURO"]),
     ("eletronicos", ["ELETRO", "INFORMATICA", "MAGAZINE", "KABUM", "CASAS BAHIA", "PONTO FRIO", "FAST SHOP"]),
     ("casa", ["MATERIAIS", "CONSTRU", "LEROY", "TELHA NORTE", "UTILIDADES", "HOME"]),
 ]
