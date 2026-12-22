@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 import unittest
@@ -6,6 +7,7 @@ from unittest import mock
 
 from taxlens import cli
 from taxlens.coletores import ErroColeta, ErroDefinitivo
+from taxlens.coletores import pasta as mod_pasta
 from taxlens.coletores import qrcode as mod
 from taxlens.coletores.pasta import pendentes
 from taxlens.coletores.qrcode import ColetorQRCode
@@ -46,6 +48,17 @@ class TestPendentes(unittest.TestCase):
         (self.pasta / "b.txt").write_text(URL_RJ, encoding="utf-8")
         self.assertEqual(len(pendentes(self.pasta, set())), 1)
 
+    def test_limite_por_vez_nao_esconde_os_novos(self):
+        for i in range(3):
+            foto = self.pasta / f"{i}.jpg"
+            foto.write_bytes(str(i).encode())
+            os.utime(foto, (i, i))
+        with mock.patch.object(mod_pasta, "MAX_ARQUIVOS", 2):
+            primeira = pendentes(self.pasta, set())
+            self.assertEqual([p.nome for p in primeira], ["0.jpg", "1.jpg"])
+            segunda = pendentes(self.pasta, {p.id for p in primeira})
+            self.assertEqual([p.nome for p in segunda], ["2.jpg"])
+
 
 class TestErroDefinitivo(unittest.TestCase):
     def test_foto_sem_qr_e_link_fora_do_governo_sao_definitivos(self):
@@ -85,6 +98,23 @@ class TestSincronizar(Base):
         with mock.patch.object(mod, "baixar_pagina", return_value=html_exemplo()):
             self.rodar("sincronizar")
         self.assertIn("1 nota nova de 1 arquivo", self.texto)
+
+    def test_arquivo_preso_nao_derruba_os_outros(self):
+        (self.pasta / "preso.jpg").write_bytes(b"foto")
+        (self.pasta / "preso.txt").write_text(URL_RJ, encoding="utf-8")
+        shutil.copy(FIXTURE, self.pasta / "nota.html")
+        original = Path.open
+
+        def abrir(caminho, *a, **kw):
+            if "preso" in str(caminho):
+                raise PermissionError(13, "em uso")
+            return original(caminho, *a, **kw)
+
+        with mock.patch.object(Path, "open", abrir):
+            self.assertEqual(self.rodar("sincronizar", str(self.pasta)), 0)
+        self.assertIn("1 nota nova", self.texto)
+        for nome in ("preso.jpg", "preso.txt"):
+            self.assertRegex(self.texto, rf"{nome}: não consegui ler .*(\n.*)?tento de novo")
 
     def test_sem_nada_configurado_explica(self):
         padrao = self.dir / "home" / "TaxLens" / "cupons"

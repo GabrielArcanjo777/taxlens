@@ -22,7 +22,7 @@ from .qrcode import EXT_HTML, EXT_IMAGEM, MAX_HTML, MAX_IMAGEM
 EXT_TEXTO = {".txt"}
 MAX_TEXTO = 1024 * 1024  # 1 MB
 MAX_ARQUIVOS = 2000      # por sincronização
-LINK = re.compile(r"https?://[^\s\"'<>]+")
+LINK = re.compile(r"https?://[^\s\"'<>]+", re.I)
 
 
 @dataclass(frozen=True)
@@ -48,6 +48,11 @@ def _visivel(caminho: Path) -> bool:
     return not caminho.name.startswith((".", "~$"))
 
 
+def _preso(caminho: Path) -> Pendente:
+    """Arquivo que não abriu (em uso, sem permissão): o coletor avisa e a próxima sincronização tenta de novo."""
+    return Pendente(_digital(str(caminho).encode(errors="replace")), caminho.name, str(caminho))
+
+
 def pendentes(pasta: Path, ja_processados: set[str]) -> list[Pendente]:
     """O que ainda não foi importado da pasta, do arquivo mais antigo para o mais novo."""
     aceitos = EXT_IMAGEM | EXT_HTML | EXT_TEXTO
@@ -56,19 +61,27 @@ def pendentes(pasta: Path, ja_processados: set[str]) -> list[Pendente]:
 
     vistos = set(ja_processados)
     saida: list[Pendente] = []
-    for arq in arquivos[:MAX_ARQUIVOS]:
+    for arq in arquivos:
         if arq.suffix.lower() in EXT_TEXTO:
             if arq.stat().st_size > MAX_TEXTO:
                 continue
-            links = LINK.findall(arq.read_text(encoding="utf-8", errors="replace"))
+            try:
+                links = LINK.findall(arq.read_text(encoding="utf-8", errors="replace"))
+            except OSError:
+                saida.append(_preso(arq))
+                continue
             for i, link in enumerate(links, 1):
                 ident = _digital(link.encode())
                 if ident not in vistos:
                     vistos.add(ident)
                     saida.append(Pendente(ident, f"{arq.name} (link {i})", link))
             continue
-        ident = _id_arquivo(arq)
+        try:
+            ident = _id_arquivo(arq)
+        except OSError:
+            saida.append(_preso(arq))
+            continue
         if ident not in vistos:
             vistos.add(ident)
             saida.append(Pendente(ident, arq.name, str(arq)))
-    return saida
+    return saida[:MAX_ARQUIVOS]

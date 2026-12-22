@@ -21,7 +21,7 @@ from decimal import Decimal
 
 from bs4 import BeautifulSoup
 
-from ..modelos import Item, Nota, chave_valida, dinheiro, limpar_texto, so_digitos
+from ..modelos import VALOR_MAXIMO, Item, Nota, chave_valida, dinheiro, limpar_texto, so_digitos
 
 
 class ErroParse(Exception):
@@ -31,7 +31,8 @@ class ErroParse(Exception):
 RE_CNPJ = re.compile(r"CNPJ[:\s]*([\d./-]{14,18})", re.I)
 RE_EMISSAO = re.compile(r"Emiss[ãa]o[:\s]*(\d{2}/\d{2}/\d{4})(?:\s+(\d{2}:\d{2}(?::\d{2})?))?", re.I)
 RE_CHAVE = re.compile(r"((?:\d{4}\s*){11})")
-RE_TRIBUTOS = re.compile(r"Tributos\s+Totais\s+Incidentes[^\d]*?([\d.]+,\d{2})", re.I | re.S)
+# pula o "(Lei Federal 12.741/2012)", que também tem número
+RE_TRIBUTOS = re.compile(r"Tributos\s+Totais\s+Incidentes\s*(?:\([^)]{0,60}\))?[^\d]{0,30}?([\d.]+,\d{2})", re.I)
 RE_VALOR_PAGAR = re.compile(r"Valor\s+a\s+pagar\s*R?\$?[:\s]*([\d.]+,\d{2})", re.I)
 RE_VALOR_TOTAL = re.compile(r"Valor\s+total\s*R?\$?[:\s]*([\d.]+,\d{2})", re.I)
 
@@ -118,6 +119,8 @@ def parse_html(html: str, chave_hint: str = "") -> Nota:
 
     if total <= 0:
         raise ErroParse("não achei o valor total da nota")
+    if total > VALOR_MAXIMO:
+        raise ErroParse("valor total da nota fora do esperado")
     if tributos < 0 or tributos > total:
         raise ErroParse("valor de tributos inconsistente com o total da nota")
 
