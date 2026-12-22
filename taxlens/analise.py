@@ -26,14 +26,15 @@ FOLGA_VALOR = Decimal("0.05")  # nota e compra do banco são a mesma se o valor 
 FOLGA_DIAS = 1                 # ...e a data diferir no máximo 1 dia
 
 # palavras no nome da loja -> categoria (ordem importa: a primeira que bater vence)
+# espaço na frente ou atrás = palavra inteira (" RAIA" não pega "PRAIA")
 REGRAS = [
-    ("farmacia", ["DROGA", "FARMA", "PACHECO", "RAIA", "VENANCIO", "PAGUE MENOS"]),
+    ("farmacia", ["DROGA", "FARMA", "PACHECO", " RAIA", "VENANCIO", "PAGUE MENOS"]),
     ("combustivel", ["POSTO", "COMBUST", "PETROBRAS", "IPIRANGA", "SHELL", "AUTO POSTO"]),
     ("mercado", ["SUPERMERC", "MERCADO", "ATACAD", "ASSAI", "GUANABARA", "PREZUNIC",
                  "CARREFOUR", "MUNDIAL", "HORTIFRUTI", "SENDAS", "EXTRA", "PAO DE ACUCAR"]),
-    ("alimentacao", ["RESTAUR", "LANCH", "PIZZ", "BURGER", "PADARIA", "PANIF", "BAR ",
+    ("alimentacao", ["RESTAUR", "LANCH", "PIZZ", "BURGER", "PADARIA", "PANIF", " BAR ",
                      "CAFE", "SUBWAY", "MCDONALD", "BOB'S", "BOBS", "IFOOD"]),
-    ("vestuario", ["CALCAD", "MODA", "CONFEC", "RENNER", "RIACHUELO", "C&A", "CEA ", "HERING", "CENTAURO"]),
+    ("vestuario", ["CALCAD", "MODA", "CONFEC", "RENNER", "RIACHUELO", "C&A", " CEA ", "HERING", "CENTAURO"]),
     ("eletronicos", ["ELETRO", "INFORMATICA", "MAGAZINE", "KABUM", "CASAS BAHIA", "PONTO FRIO", "FAST SHOP"]),
     ("casa", ["MATERIAIS", "CONSTRU", "LEROY", "TELHA NORTE", "UTILIDADES", "HOME"]),
 ]
@@ -116,7 +117,13 @@ class CalculadoraImpostos:
             por_loja[n.nome_loja] += n.valor_tributos
 
         aliquotas = aliquotas_estimadas(notas, cat)
-        for cp in compras_sem_nota(self.repo.compras_do_ano(ano), notas):
+        # na virada do ano a nota pode ser de 31/12 e o banco lançar em 01/01: cruza com os anos vizinhos
+        vizinhos = (ano - 1, ano, ano + 1)
+        compras = [c for a in vizinhos for c in self.repo.compras_do_ano(a)]
+        todas_notas = [n for a in vizinhos for n in (notas if a == ano else self.repo.notas_do_ano(a))]
+        for cp in compras_sem_nota(compras, todas_notas):
+            if cp.data.year != ano:
+                continue
             trib = (cp.valor * aliquotas[cp.categoria]).quantize(Decimal("0.01"))
             r.qtd_compras_banco += 1
             r.gasto_estimado += cp.valor
@@ -144,6 +151,8 @@ def aliquotas_estimadas(notas: list[Nota], cat: Categorizador) -> dict[str, Deci
     """Alíquota por categoria: média das suas notas (se houver o bastante) ou a padrão."""
     soma: dict[str, list] = defaultdict(lambda: [Decimal("0"), Decimal("0"), 0])
     for n in notas:
+        if not n.valor_tributos:  # a nota não informou o imposto; não quer dizer que foi zero
+            continue
         s = soma[cat.categoria(n)]
         s[0] += n.valor_total
         s[1] += n.valor_tributos

@@ -8,11 +8,12 @@ Segurança:
 
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from urllib.parse import parse_qs, urljoin, urlparse
 
-from ..modelos import Nota, so_digitos
+from ..modelos import Nota, expandir, so_digitos
 from ..parsers.nfce import ErroParse, parse_html
 from .base import Coletor, ErroColeta, ErroDefinitivo
 
@@ -30,13 +31,14 @@ def url_permitida(url: str) -> bool:
     """Aceita apenas http(s) em domínios do governo (*.gov.br). Bloqueia IP, porta estranha e credenciais."""
     try:
         u = urlparse(url)
+        porta = u.port
     except ValueError:
         return False
     host = (u.hostname or "").lower().rstrip(".")
     return (
         u.scheme in ("http", "https")
         and not u.username and not u.password
-        and u.port in (None, 80, 443)
+        and porta in (None, 80, 443)
         and host.endswith(".gov.br")
         and re.fullmatch(r"[a-z0-9.-]+", host) is not None
     )
@@ -52,10 +54,21 @@ def chave_da_url(url: str) -> str:
     return m.group(0) if m else ""
 
 
+def decodificar(corpo: bytes) -> str:
+    """Página em UTF-8 ou, nos sites mais antigos, em ISO-8859-1/Windows-1252."""
+    try:
+        return corpo.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        diz_utf8 = re.search(rb"charset=[\"']?utf-?8", corpo[:4096], re.I)
+        return corpo.decode("utf-8" if diz_utf8 else "cp1252", errors="replace")
+
+
 def ler_qrcode(caminho: Path) -> str:
     """Lê o QR Code de uma foto usando o detector do OpenCV."""
     if caminho.stat().st_size > MAX_IMAGEM:
         raise ErroDefinitivo("imagem grande demais (máx. 20 MB)")
+    # o OpenCV lê isto ao carregar: recusa a imagem gigante antes de abrir na memória
+    os.environ.setdefault("OPENCV_IO_MAX_IMAGE_PIXELS", str(MAX_PIXELS))
     try:
         import cv2
         import numpy as np
@@ -63,7 +76,11 @@ def ler_qrcode(caminho: Path) -> str:
         raise ErroColeta("para ler fotos instale o OpenCV: pip install opencv-python-headless") from e
 
     # imdecode a partir dos bytes funciona com caminhos com acento no Windows (imread não)
-    img = cv2.imdecode(np.frombuffer(caminho.read_bytes(), dtype=np.uint8), cv2.IMREAD_COLOR)
+    dados = np.frombuffer(caminho.read_bytes(), dtype=np.uint8)
+    try:
+        img = cv2.imdecode(dados, cv2.IMREAD_COLOR)
+    except cv2.error:  # arquivo vazio ou resolução acima do limite
+        img = None
     if img is None:
         raise ErroDefinitivo(f"não consegui abrir a imagem {caminho.name}")
     h, w = img.shape[:2]
@@ -103,10 +120,9 @@ def baixar_pagina(url: str) -> str:
                     corpo += pedaco
                     if len(corpo) > MAX_HTML:
                         raise ErroColeta("a página da SEFAZ veio grande demais")
-                encoding = r.encoding or r.apparent_encoding or "utf-8"
-                return corpo.decode(encoding, errors="replace")
+                return decodificar(corpo)
         raise ErroColeta("redirecionamentos demais ao acessar a SEFAZ")
-    except requests.RequestException as e:
+    except (requests.RequestException, ValueError) as e:  # ValueError: redirecionamento com endereço quebrado
         raise ErroColeta(f"não consegui acessar a SEFAZ ({type(e).__name__})") from e
 
 
@@ -115,22 +131,27 @@ class ColetorQRCode(Coletor):
 
     def coletar(self, entrada: str) -> list[Nota]:
         entrada = entrada.strip().strip('"').strip("'")
-        caminho = Path(entrada).expanduser()
+        caminho = expandir(entrada)
 
         try:
             eh_arquivo = caminho.is_file()
         except OSError:  # nomes inválidos no Windows (ex.: links com ? ou |)
             eh_arquivo = False
 
-        if eh_arquivo and caminho.suffix.lower() in EXT_HTML:
-            if caminho.stat().st_size > MAX_HTML:
-                raise ErroDefinitivo("arquivo HTML grande demais (máx. 5 MB)")
-            return [self._parse(caminho.read_text(encoding="utf-8", errors="replace"))]
+        try:
+            if eh_arquivo and caminho.suffix.lower() in EXT_HTML:
+                if caminho.stat().st_size > MAX_HTML:
+                    raise ErroDefinitivo("arquivo HTML grande demais (máx. 5 MB)")
+                return [self._parse(decodificar(caminho.read_bytes()))]
 
-        if eh_arquivo and caminho.suffix.lower() in EXT_IMAGEM:
-            entrada = ler_qrcode(caminho)
+            if eh_arquivo and caminho.suffix.lower() in EXT_IMAGEM:
+                entrada = ler_qrcode(caminho)
+            elif eh_arquivo:
+                caminho.open("rb").close()  # .txt preso em outro programa cai no erro abaixo
+        except OSError as e:  # aberto em outro programa, sem permissão, nuvem fora do ar
+            raise ErroColeta(f"não consegui ler o arquivo {caminho.name} ({type(e).__name__})") from e
 
-        if entrada.startswith(("http://", "https://")):
+        if entrada.lower().startswith(("http://", "https://")):
             return [self._parse(baixar_pagina(entrada), chave_da_url(entrada))]
 
         if len(so_digitos(entrada)) == 44:
@@ -138,6 +159,8 @@ class ColetorQRCode(Coletor):
                 "só a chave não basta: a consulta por chave na SEFAZ pede CAPTCHA. "
                 "Use a foto do QR Code ou o link dele (abra a câmera do celular no QR e copie o link)."
             )
+        if not eh_arquivo and caminho.suffix.lower() in EXT_IMAGEM | EXT_HTML:
+            raise ErroDefinitivo(f"não achei o arquivo {entrada}")
         raise ErroDefinitivo("não reconheci a entrada. Use: foto do cupom, link do QR Code ou arquivo .html salvo")
 
     def _parse(self, html: str, chave_hint: str = "") -> Nota:

@@ -70,6 +70,15 @@ class TestBanco(unittest.TestCase):
             self.assertEqual(caminho.stat().st_mode & 0o777, 0o600)
             self.assertEqual(caminho.parent.stat().st_mode & 0o777, 0o700)
 
+    @unittest.skipUnless(os.name == "posix", "permissões POSIX")
+    def test_nao_muda_permissao_de_pasta_que_ja_existia(self):
+        with tempfile.TemporaryDirectory() as d:
+            os.chmod(d, 0o755)
+            caminho = Path(d) / "t.db"
+            Repositorio(caminho).fechar()
+            self.assertEqual(caminho.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(Path(d).stat().st_mode & 0o777, 0o755)
+
 
 class TestCalculo(unittest.TestCase):
     def setUp(self):
@@ -104,7 +113,9 @@ class TestCalculo(unittest.TestCase):
         casos = {
             "DROGARIA PACHECO": "farmacia", "AUTO POSTO SHELL": "combustivel",
             "Supermercados Guanabara": "mercado", "PADARIA SÃO JOÃO": "alimentacao",
-            "LOJAS RENNER": "vestuario", "KABUM COMERCIO": "eletronicos", "LOJA QUALQUER": "outros",
+            "LOJAS RENNER": "vestuario", "DROGA RAIA": "farmacia", "RAIA FILIAL 12": "farmacia",
+            "POSTO DA PRAIA": "combustivel", "BAR DA PRAIA": "alimentacao", "AMBAR JOIAS": "outros",
+            "KABUM COMERCIO": "eletronicos", "LOJA QUALQUER": "outros",
         }
         for loja, esperado in casos.items():
             self.assertEqual(cat.categoria(nota("4" * 44, loja, "2026-03-01T10:00:00", "1", "0")), esperado, loja)

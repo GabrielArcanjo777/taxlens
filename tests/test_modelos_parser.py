@@ -1,3 +1,4 @@
+import time
 import unittest
 from datetime import datetime
 from decimal import Decimal
@@ -79,6 +80,11 @@ class TestParser(unittest.TestCase):
         with self.assertRaises(ErroParse):
             parse_html(html)
 
+    def test_data_impossivel(self):
+        with self.assertRaises(ErroParse) as ctx:
+            parse_html(html_exemplo().replace("18/09/2026", "31/02/2026"))
+        self.assertIn("data de emissão", str(ctx.exception))
+
     def test_nome_malicioso_e_limpo(self):
         html = html_exemplo().replace("SUPERMERCADO EXEMPLO LTDA", "LOJA\x1b]0;hack\x07[bold red]X")
         n = parse_html(html)
@@ -88,6 +94,21 @@ class TestParser(unittest.TestCase):
     def test_sem_classe_chave_usa_texto(self):
         html = html_exemplo().replace('class="chave"', 'class="outra"')
         self.assertEqual(parse_html(html).chave, CHAVE)
+
+    def test_tributos_pelo_texto_quando_a_classe_muda(self):
+        html = html_exemplo().replace('<span class="totalNumb txtObs">13,42', '<span class="outra">13,42')
+        self.assertEqual(parse_html(html).valor_tributos, Decimal("13.42"))
+
+    def test_pagina_repetitiva_nao_trava(self):
+        html = html_exemplo().replace('<span class="totalNumb txtObs">13,42</span>',
+                                      "Tributos Totais Incidentes " * 4000)
+        inicio = time.perf_counter()
+        self.assertEqual(parse_html(html).valor_tributos, 0)
+        self.assertLess(time.perf_counter() - inicio, 2)
+
+    def test_valor_absurdo_e_recusado(self):
+        with self.assertRaises(ErroParse):
+            parse_html(html_exemplo().replace("55,87", "9" * 40 + ",00"))
 
 
 if __name__ == "__main__":

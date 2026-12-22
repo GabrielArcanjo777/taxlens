@@ -9,8 +9,10 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
 
 _MILHAR_SEM_DECIMAL = re.compile(r"^-?\d{1,3}(\.\d{3})+$")  # "2.800" ou "1.234.567"
+VALOR_MAXIMO = Decimal("1e12")  # acima disso é erro de digitação ou nota adulterada
 _CONTROLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f]")
 
 
@@ -45,6 +47,14 @@ def so_digitos(texto: str) -> str:
 def limpar_texto(texto: str, limite: int = 200) -> str:
     """Remove caracteres de controle (evita sequências de escape no terminal) e limita o tamanho."""
     return " ".join(_CONTROLE.sub("", texto or "").split())[:limite]
+
+
+def expandir(caminho: str) -> Path:
+    """Path com o ~ trocado pela pasta pessoal; se "~fulano" não existir, fica como veio."""
+    try:
+        return Path(caminho).expanduser()
+    except RuntimeError:
+        return Path(caminho)
 
 
 def digito_verificador(chave43: str) -> str:
