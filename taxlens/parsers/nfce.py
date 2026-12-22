@@ -85,7 +85,10 @@ def parse_html(html: str, chave_hint: str = "") -> Nota:
     hora = m.group(2) or "00:00:00"
     if len(hora) == 5:
         hora += ":00"
-    data = datetime.strptime(f"{m.group(1)} {hora}", "%d/%m/%Y %H:%M:%S")
+    try:
+        data = datetime.strptime(f"{m.group(1)} {hora}", "%d/%m/%Y %H:%M:%S")
+    except ValueError:
+        raise ErroParse(f"data de emissão inválida: {m.group(1)} {hora}") from None
 
     # ---- itens ----
     itens: list[Item] = []

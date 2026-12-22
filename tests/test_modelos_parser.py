@@ -79,6 +79,11 @@ class TestParser(unittest.TestCase):
         with self.assertRaises(ErroParse):
             parse_html(html)
 
+    def test_data_impossivel(self):
+        with self.assertRaises(ErroParse) as ctx:
+            parse_html(html_exemplo().replace("18/09/2026", "31/02/2026"))
+        self.assertIn("data de emissão", str(ctx.exception))
+
     def test_nome_malicioso_e_limpo(self):
         html = html_exemplo().replace("SUPERMERCADO EXEMPLO LTDA", "LOJA\x1b]0;hack\x07[bold red]X")
         n = parse_html(html)

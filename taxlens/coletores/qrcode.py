@@ -138,6 +138,8 @@ class ColetorQRCode(Coletor):
                 "só a chave não basta: a consulta por chave na SEFAZ pede CAPTCHA. "
                 "Use a foto do QR Code ou o link dele (abra a câmera do celular no QR e copie o link)."
             )
+        if not eh_arquivo and caminho.suffix.lower() in EXT_IMAGEM | EXT_HTML:
+            raise ErroDefinitivo(f"não achei o arquivo {entrada}")
         raise ErroDefinitivo("não reconheci a entrada. Use: foto do cupom, link do QR Code ou arquivo .html salvo")
 
     def _parse(self, html: str, chave_hint: str = "") -> Nota:
