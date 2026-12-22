@@ -166,9 +166,13 @@ def _cursor(proxima: str) -> str:
     return valores[0] if valores else proxima
 
 
-def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list[Compra], list[str]]:
-    """Compras de todas as contas e cartões das conexões. Devolve (compras, nomes dos bancos)."""
+def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list[Compra], list[str], int]:
+    """Compras de todas as contas e cartões das conexões.
+
+    Devolve (compras, nomes dos bancos, débitos que vieram sem categoria e ficaram de fora).
+    """
     resultado: dict[str, Compra] = {}
+    sem_categoria = 0
     bancos = []
     for item_id in itens:
         info = cliente.item(item_id)
@@ -178,4 +182,6 @@ def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list
                 c = para_compra(t)
                 if c:
                     resultado[c.id] = c
-    return sorted(resultado.values(), key=lambda c: (c.data, c.id)), bancos
+                elif t.get("type") == "DEBIT" and not t.get("category"):
+                    sem_categoria += 1
+    return sorted(resultado.values(), key=lambda c: (c.data, c.id)), bancos, sem_categoria

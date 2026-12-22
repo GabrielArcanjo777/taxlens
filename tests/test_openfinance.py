@@ -103,7 +103,7 @@ class TestCliente(unittest.TestCase):
 
     def test_puxa_compras_com_paginacao(self):
         sessao = SessaoFalsa(self.rotas())
-        lista, bancos = of.compras(ClientePluggy("id", "segredo", sessao), [ITEM], date(2026, 1, 1))
+        lista, bancos, _ = of.compras(ClientePluggy("id", "segredo", sessao), [ITEM], date(2026, 1, 1))
         self.assertEqual(bancos, ["Nubank"])
         self.assertEqual([c.id for c in lista], ["t1", "t3"])  # transferência ficou de fora
         metodo, _, cab, kw = sessao.chamadas[0]
@@ -240,7 +240,7 @@ class TestComandosBanco(Base):
     def test_sincronizar_puxa_e_resumo_mostra_estimado(self):
         self.conectado()
         lista = [compra("a", "200.00", f"{date.today().year}-01-15", "combustivel")]
-        with mock.patch.object(cli, "compras", return_value=(lista, ["Nubank"])) as puxar:
+        with mock.patch.object(cli, "compras", return_value=(lista, ["Nubank"], 0)) as puxar:
             self.assertEqual(self.rodar("sincronizar"), 0)
             self.assertEqual(self.rodar("sincronizar"), 0)
         self.assertIn("1 compra nova do banco (Nubank)", self.texto)
@@ -251,6 +251,19 @@ class TestComandosBanco(Base):
         self.assertIn("estimado", self.texto)
         self.assertIn("R$ 76,00", self.texto)
 
+    def test_avisa_quando_o_banco_nao_manda_a_categoria(self):
+        self.conectado()
+        paginas = {"results": [transacao("a", categoria=None), transacao("b", categoria=""), transacao("c"),
+                               transacao("d", categoria=None, tipo="CREDIT")]}
+        sessao = SessaoFalsa({"/auth": Resposta(corpo={"apiKey": "k"}),
+                              f"/items/{ITEM}": Resposta(corpo={"connector": {"name": "Nubank"}}),
+                              "/accounts": Resposta(corpo={"results": [{"id": CONTA}]}),
+                              "/v2/transactions": Resposta(corpo=paginas)})
+        with mock.patch.object(cli, "ClientePluggy", lambda *a: ClientePluggy(*a, sessao)):
+            self.assertEqual(self.rodar("sincronizar"), 0)
+        self.assertIn("1 compra nova", self.texto)
+        self.assertIn("2 gastos vieram sem categoria", " ".join(self.texto.split()))
+
     def conectar(self, *itens, entrada=None):
         respostas = iter(["meu-client-id", ",".join(itens)])
         with mock.patch("builtins.input", entrada or (lambda *a: next(respostas))), \
@@ -260,7 +273,7 @@ class TestComandosBanco(Base):
 
     def test_conexao_nova_puxa_o_ano_inteiro(self):
         self.conectado()
-        with mock.patch.object(cli, "compras", return_value=([], ["Nubank"])) as puxar:
+        with mock.patch.object(cli, "compras", return_value=([], ["Nubank"], 0)) as puxar:
             self.rodar("sincronizar")
             self.conectar(ITEM, CONTA)  # incluiu mais um banco
             self.rodar("sincronizar")

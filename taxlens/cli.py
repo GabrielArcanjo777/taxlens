@@ -255,7 +255,7 @@ class App:
         desde = date.fromisoformat(ultima) - timedelta(days=10) if ultima else date.today() - timedelta(days=365)
         with ui.console.status(f"[{ui.DESTAQUE}]puxando suas compras do Open Finance…", spinner="dots"):
             try:
-                lista, bancos = compras(ClientePluggy(*cred), itens, desde)
+                lista, bancos, sem_categoria = compras(ClientePluggy(*cred), itens, desde)
             except ErroOpenFinance as e:
                 ui.erro(str(e))
                 return
@@ -263,6 +263,10 @@ class App:
         self.repo.definir_config("pluggy_ultima", date.today().isoformat())
         ui.ok(f"{novas} {'compra nova' if novas == 1 else 'compras novas'} do banco "
               f"({', '.join(bancos)}). Veja em: resumo")
+        if sem_categoria:
+            ui.info(f"{sem_categoria} {'gasto veio' if sem_categoria == 1 else 'gastos vieram'} sem categoria e "
+                    "ficaram de fora: sem ela não dá para saber se é compra ou transferência. "
+                    "A categoria pode depender do seu plano na Pluggy.")
 
     # ---------- pasta de cupons ----------
     def _pasta_cupons(self, informada: str | None) -> Path | None:
