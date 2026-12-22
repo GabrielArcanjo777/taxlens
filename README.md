@@ -10,13 +10,25 @@ TaxLens puxa sozinho as suas compras do banco (Open Finance), lê as notas fisca
 
 Tudo roda **local**: os dados ficam num SQLite no seu computador (`~/.taxlens/taxlens.db`).
 
+Trecho do que sai em `taxlens --demo resumo` (dados fictícios até o mês passado, então os números mudam):
+
 ```
-████████╗ █████╗ ██╗  ██╗██╗     ███████╗███╗   ██╗███████╗
-╚══██╔══╝██╔══██╗╚██╗██╔╝██║     ██╔════╝████╗  ██║██╔════╝
-   ██║   ███████║ ╚███╔╝ ██║     █████╗  ██╔██╗ ██║███████╗
-   ██║   ██╔══██║ ██╔██╗ ██║     ██╔══╝  ██║╚██╗██║╚════██║
-   ██║   ██║  ██║██╔╝ ██╗███████╗███████╗██║ ╚████║███████║
-   ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
+╭─ raio-x 2026 ──────────────────────────────────────────╮
+│                                                        │
+│  total pago em impostos                   R$ 7.537,58  │
+│  do seu salário bruto                           24,5%  │
+│  dias trabalhando pro governo               89 de 365  │
+│                                                        │
+│  nas compras com nota (170 notas)         R$ 5.014,07  │
+│  INSS (11 meses)                          R$ 2.523,51  │
+│  imposto de renda                             R$ 0,00  │
+│  de tudo que você comprou           25,5% era imposto  │
+│                                                        │
+│  imposto por categoria                                 │
+│  Mercado       ████████████████████████  R$ 2.344,41   │
+│  Combustível   ███████████░░░░░░░░░░░░░  R$ 1.044,92   │
+│  Eletrônicos   ███████░░░░░░░░░░░░░░░░░    R$ 699,48   │
+│  Alimentação   ██████░░░░░░░░░░░░░░░░░░    R$ 580,26   │
 ```
 
 ## Instalação
@@ -32,7 +44,8 @@ pip install -e .
 ## Uso
 
 ```bash
-taxlens --demo        # abre com dados fictícios (bom pra testar e gravar GIF)
+taxlens --demo resumo # painel com dados fictícios, não precisa de nota nem de banco
+taxlens --demo        # modo interativo com os mesmos dados fictícios
 taxlens               # abre o modo interativo:  taxlens › _
 ```
 
@@ -47,8 +60,8 @@ Dentro do modo interativo (ou direto: `taxlens resumo 2026`):
 | `resumo [ano]` | painel com o raio-x do ano |
 | `notas [ano]` | lista as notas |
 | `exportar [ano]` | salva as notas em CSV (abre no Excel) |
-| `categoria <cnpj> <categoria>` | corrige a categoria de uma loja |
-| `remover <chave>` | apaga uma nota |
+| `categoria <cnpj> <categoria>` | corrige a categoria de uma loja (o CNPJ está no cupom e no CSV exportado) |
+| `remover <chave>` | apaga uma nota; basta o final da chave que aparece em `notas` |
 
 ### Automático: puxar do banco (Open Finance)
 
@@ -59,7 +72,7 @@ Não existe (ainda) um site oficial onde o consumidor do RJ veja todas as NFC-e 
 3. Rode `taxlens banco conectar` e cole esses dados. O Client Secret vai para o cofre do sistema (Gerenciador de Credenciais do Windows), nunca para arquivo.
 4. Daí em diante é só `taxlens sincronizar`.
 
-Compras do banco não trazem nota, então o imposto delas é **estimado** pela categoria: com 3 notas ou mais de uma categoria, vale a média das suas notas; antes disso, uma média aproximada na linha da tabela do IBPT. Quando a mesma compra também tem nota importada (mesmo valor e data), vale o valor exato da nota e a compra não é contada duas vezes. Transferências, Pix para pessoas, salário, investimentos e pagamento de fatura ficam de fora.
+Compras do banco não trazem nota, então o imposto delas é **estimado** pela categoria: com 3 notas ou mais de uma categoria (que informem o imposto), vale a média das suas notas; antes disso, uma média aproximada na linha da tabela do IBPT. Quando a mesma compra também tem nota importada (mesmo valor e data), vale o valor exato da nota e a compra não é contada duas vezes. Transferências, Pix para pessoas, salário, investimentos e pagamento de fatura ficam de fora. O que vier do banco sem categoria também fica, e o `sincronizar` avisa quantos foram.
 
 ### Plano B: pasta de cupons
 
@@ -108,7 +121,7 @@ bandit -c pyproject.toml -r taxlens   # análise de segurança
 pip-audit --skip-editable            # vulnerabilidades nas dependências
 ```
 
-A CI roda tudo isso em Linux e Windows, Python 3.10 a 3.13.
+A CI roda os testes em Linux e Windows, com Python 3.10, 3.12 e 3.13. Lint, bandit e pip-audit rodam uma vez, no Linux.
 
 ## Privacidade e segurança
 
@@ -117,6 +130,7 @@ Seus dados ficam só no seu computador. O TaxLens só acessa sites `*.gov.br` e,
 ## Limitações
 
 - O imposto das compras é o **valor aproximado** que a nota informa (Lei 12.741/2012).
+- Se a nota não informa o imposto, ela entra com R$ 0,00 e o TaxLens avisa na importação.
 - O parser foi escrito para o layout padrão da página de consulta da NFC-e e testado com uma nota de exemplo. Se a SEFAZ do seu estado usar outro layout, salve a página em `tests/fixtures/` e ajuste `parsers/nfce.py`.
 
 ## Roadmap

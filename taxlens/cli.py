@@ -15,6 +15,7 @@ import json
 import os
 import re
 import shlex
+import sqlite3
 import sys
 from datetime import date, datetime, timedelta
 from decimal import Decimal
@@ -27,10 +28,12 @@ from .coletores import ColetorQRCode, ErroColeta, ErroDefinitivo
 from .coletores.openfinance import UUID, ClientePluggy, ErroOpenFinance, compras
 from .coletores.pasta import pendentes
 from .demo import carregar_demo
-from .modelos import Contracheque, dinheiro, so_digitos
+from .modelos import VALOR_MAXIMO, Contracheque, dinheiro, expandir, so_digitos
 
 WINDOWS = os.name == "nt"
 PASTA_PADRAO = Path.home() / "TaxLens" / "cupons"
+VALOR = re.compile(r"-?(\d{1,3}(\.\d{3})+(,\d{1,2})?|\d+([.,]\d{1,2})?)")  # 2800 | 2800,50 | 2800.50 | 2.800,50
+FINAL_DA_CHAVE = 8  # quantos dígitos da chave aparecem no comando notas
 
 
 class ErroUso(Exception):
@@ -44,6 +47,9 @@ class Parser(argparse.ArgumentParser):
         (re.compile(r"argument comando: invalid choice: '([^']*)'.*", re.S), r"comando desconhecido: \1"),
         (re.compile(r"argument categoria: invalid choice: '([^']*)'.*", re.S),
          r"categoria inválida: \1 (use: " + ", ".join(CATEGORIAS) + ")"),
+        (re.compile(r"argument acao: invalid choice: '([^']*)'.*", re.S),
+         r"não entendi: banco \1 (use: conectar, status ou desconectar)"),
+        (re.compile(r"argument (\S+): expected one argument"), r"faltou o valor de \1"),
         (re.compile(r"unrecognized arguments: (.*)"), r"não entendi: \1"),
         (re.compile(r"the following arguments are required: (.*)"), r"faltou informar: \1"),
         (re.compile(r"argument (\S+): invalid int value: '([^']*)'"), r"\1 precisa ser um número (recebi \2)"),
@@ -87,8 +93,8 @@ def montar_parser() -> Parser:
     s.add_argument("--inss", default="0")
     s.add_argument("--irrf", "--ir", dest="irrf", default="0")
 
-    for nome in ("resumo", "notas"):
-        s = sub.add_parser(nome)
+    for nome, ajuda in (("resumo", "painel com o imposto do ano"), ("notas", "lista as notas do ano")):
+        s = sub.add_parser(nome, help=ajuda)
         s.add_argument("ano", nargs="?", type=int, default=datetime.now().year)
 
     s = sub.add_parser("exportar", help="exporta as notas do ano para CSV (abre no Excel)")
@@ -101,7 +107,7 @@ def montar_parser() -> Parser:
     s.add_argument("categoria", choices=CATEGORIAS)
 
     s = sub.add_parser("remover", help="apaga uma nota pela chave")
-    s.add_argument("chave")
+    s.add_argument("chave", help="chave inteira ou o final dela, como aparece em notas")
     return p
 
 
@@ -114,6 +120,32 @@ def _decimal_br(v: Decimal) -> str:
     return f"{v:.2f}".replace(".", ",")
 
 
+def _valor(nome: str, texto: str) -> Decimal:
+    """Valor digitado pelo usuário. Recusa o que não é número em vez de gravar zero calado."""
+    limpo = texto.replace("R$", "").strip()
+    if not VALOR.fullmatch(limpo):
+        raise ErroUso(f"não entendi o valor de {nome}: {texto} (exemplo: 2800 ou 2.800,50)")
+    valor = dinheiro(limpo)
+    if valor > VALOR_MAXIMO:
+        raise ErroUso(f"o valor de {nome} é grande demais: confira")
+    return valor
+
+
+@contextlib.contextmanager
+def _sem_historico():
+    """O que for digitado aqui dentro não vai para o arquivo de histórico."""
+    try:
+        import readline
+    except ImportError:  # Windows
+        yield
+        return
+    readline.set_auto_history(False)
+    try:
+        yield
+    finally:
+        readline.set_auto_history(True)
+
+
 # ---------------------------------------------------------------- comandos
 class App:
     def __init__(self, repo: Repositorio, caminho: Path, demo: bool = False):
@@ -121,6 +153,7 @@ class App:
         self.caminho = caminho
         self.demo = demo
         self.coletor = ColetorQRCode()
+        self.falhou = False  # algum erro que não interrompe o comando; vira código de saída 1
 
     def executar(self, args: argparse.Namespace) -> None:
         getattr(self, f"cmd_{args.comando}")(args)
@@ -135,6 +168,8 @@ class App:
                 ui.aviso(f"essa nota já estava importada ({n.nome_loja}, {n.data_emissao:%d/%m/%Y})")
                 continue
             ui.mostrar_nota(n, cat.categoria(n))
+            if not n.valor_tributos:
+                ui.aviso("essa nota não informa o imposto: ela entra no resumo com R$ 0,00 de tributos")
             novas += 1
         return novas
 
@@ -146,6 +181,7 @@ class App:
                     notas = self.coletor.coletar(entrada)
                 except ErroColeta as e:
                     ui.erro(str(e))
+                    self.falhou = True
                     continue
             self._salvar(notas, cat)
 
@@ -173,9 +209,10 @@ class App:
             "     e o [bold]ID de cada conexão[/] (clicando nela na página Demo).\n"
             "  O Client Secret fica no cofre do sistema (Gerenciador de Credenciais do Windows), não em arquivo.\n"
         )
-        client_id = input("  Client ID: ").strip()
-        secret = getpass.getpass("  Client Secret (não aparece enquanto digita): ").strip()
-        itens = [i for i in re.split(r"[,;\s]+", input("  IDs das conexões (separe por vírgula): ")) if i]
+        with _sem_historico():
+            client_id = input("  Client ID: ").strip()
+            secret = getpass.getpass("  Client Secret (não aparece enquanto digita): ").strip()
+            itens = [i for i in re.split(r"[,;\s]+", input("  IDs das conexões (separe por vírgula): ")) if i]
         if not client_id or not secret or not itens:
             raise ErroUso("faltou informar Client ID, Client Secret ou as conexões")
         invalidos = [i for i in itens if not UUID.match(i)]
@@ -192,6 +229,7 @@ class App:
         except segredos.ErroCofre as e:
             raise ErroUso(str(e)) from None
         self.repo.definir_config("pluggy_itens", json.dumps(itens))
+        self.repo.remover_config("pluggy_ultima")  # um banco novo precisa puxar o ano inteiro, não só 10 dias
         ui.ok(f"conectado: {', '.join(nomes)}. Agora é só rodar: sincronizar")
 
     def _banco_status(self):
@@ -217,7 +255,7 @@ class App:
         desde = date.fromisoformat(ultima) - timedelta(days=10) if ultima else date.today() - timedelta(days=365)
         with ui.console.status(f"[{ui.DESTAQUE}]puxando suas compras do Open Finance…", spinner="dots"):
             try:
-                lista, bancos = compras(ClientePluggy(*cred), itens, desde)
+                lista, bancos, sem_categoria = compras(ClientePluggy(*cred), itens, desde)
             except ErroOpenFinance as e:
                 ui.erro(str(e))
                 return
@@ -225,11 +263,15 @@ class App:
         self.repo.definir_config("pluggy_ultima", date.today().isoformat())
         ui.ok(f"{novas} {'compra nova' if novas == 1 else 'compras novas'} do banco "
               f"({', '.join(bancos)}). Veja em: resumo")
+        if sem_categoria:
+            ui.info(f"{sem_categoria} {'gasto veio' if sem_categoria == 1 else 'gastos vieram'} sem categoria e "
+                    "ficaram de fora: sem ela não dá para saber se é compra ou transferência. "
+                    "A categoria pode depender do seu plano na Pluggy.")
 
     # ---------- pasta de cupons ----------
     def _pasta_cupons(self, informada: str | None) -> Path | None:
         if informada:
-            pasta = Path(informada.strip().strip("\"'")).expanduser().resolve()
+            pasta = expandir(informada.strip().strip("\"'")).resolve()
             if not pasta.is_dir():
                 raise ErroUso(f"a pasta {pasta} não existe")
             self.repo.definir_config("pasta_cupons", str(pasta))
@@ -281,14 +323,14 @@ class App:
             ui.aviso(p)
 
     def cmd_contracheque(self, args):
-        mes = args.mes.strip()
         try:
-            data = datetime.strptime(mes, "%Y-%m")
+            data = datetime.strptime(args.mes.strip(), "%Y-%m")
         except ValueError:
             raise ErroUso("mês no formato AAAA-MM, ex: 2026-09") from None
         if not 2000 <= data.year <= datetime.now().year + 1:
             raise ErroUso("ano do contracheque fora do intervalo esperado")
-        c = Contracheque(mes, dinheiro(args.bruto), dinheiro(args.irrf), dinheiro(args.inss))
+        mes = data.strftime("%Y-%m")  # "2026-9" e "2026-09" são o mesmo mês
+        c = Contracheque(mes, _valor("--bruto", args.bruto), _valor("--irrf", args.irrf), _valor("--inss", args.inss))
         if c.salario_bruto <= 0:
             raise ErroUso("o salário bruto precisa ser maior que zero")
         if c.irrf < 0 or c.inss < 0:
@@ -311,14 +353,20 @@ class App:
         if not notas:
             ui.info(f"nenhuma nota em {args.ano} para exportar.")
             return
-        destino = Path(args.arquivo or f"taxlens-{args.ano}.csv").expanduser()
+        destino = expandir(args.arquivo or f"taxlens-{args.ano}.csv")
         if destino.suffix.lower() != ".csv":
             raise ErroUso("o arquivo precisa terminar em .csv")
         if destino.exists() and not args.forcar:
             raise ErroUso(f"{destino} já existe (use --forcar para sobrescrever)")
+        if not destino.parent.is_dir():
+            raise ErroUso(f"a pasta {destino.parent} não existe")
         cat = Categorizador(self.repo.categorias_manuais())
         # utf-8-sig + ';' = abre certinho no Excel em português
-        with destino.open("w", newline="", encoding="utf-8-sig") as f:
+        try:
+            f = destino.open("w", newline="", encoding="utf-8-sig")
+        except OSError as e:  # no Windows, o Excel aberto segura o arquivo
+            raise ErroUso(f"não consegui gravar {destino} ({type(e).__name__}): ele está aberto no Excel?") from None
+        with f:
             w = csv.writer(f, delimiter=";")
             w.writerow(["data", "loja", "cnpj", "categoria", "total", "tributos", "percentual", "chave"])
             for n in notas:
@@ -335,10 +383,16 @@ class App:
         ui.ok(f"lojas com CNPJ {cnpj} agora são {ui.NOMES_CATEGORIA[args.categoria]}")
 
     def cmd_remover(self, args):
-        if self.repo.remover_nota(so_digitos(args.chave)):
-            ui.ok("nota removida")
-        else:
-            ui.erro("não achei nota com essa chave")
+        chave = so_digitos(args.chave)
+        if len(chave) < FINAL_DA_CHAVE:
+            raise ErroUso(f"informe a chave ou pelo menos os {FINAL_DA_CHAVE} últimos dígitos (veja em: notas)")
+        achadas = self.repo.chaves_com_final(chave)
+        if not achadas:
+            raise ErroUso("não achei nota com essa chave")
+        if len(achadas) > 1:
+            raise ErroUso(f"{len(achadas)} notas terminam com {chave}: informe a chave inteira (ela sai no exportar)")
+        self.repo.remover_nota(achadas[0])
+        ui.ok("nota removida")
 
 
 # ---------------------------------------------------------------- modo interativo
@@ -391,10 +445,12 @@ def entrada_direta(linha: str) -> str | None:
     s = linha.strip().strip("\"'")
     if s.lower().startswith(("http://", "https://")):
         return s
-    try:
-        return s if Path(s).expanduser().is_file() else None
-    except (OSError, ValueError):
-        return None
+    candidatos = [s] if WINDOWS else [s, re.sub(r"\\(.)", r"\1", s)]  # o Mac cola "minha\ nota.html"
+    for c in candidatos:
+        with contextlib.suppress(OSError, ValueError):
+            if expandir(c).is_file():
+                return c
+    return None
 
 
 def ler_comando(demo: bool, tem_readline: bool) -> str:
@@ -464,11 +520,17 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.demo:
         caminho = caminho_padrao().with_name("demo.db")
+    elif args.db:
+        caminho = expandir(args.db)
     else:
-        caminho = Path(args.db).expanduser() if args.db else caminho_padrao()
-    repo = Repositorio(caminho)
-    if args.demo and not repo.anos_com_dados():
-        hoje = datetime.now()
+        caminho = caminho_padrao()
+    try:
+        repo = Repositorio(caminho)
+    except (OSError, sqlite3.Error) as e:
+        ui.erro(f"não consegui abrir o banco {caminho} ({e})")
+        return 2
+    hoje = datetime.now()
+    if args.demo and hoje.year not in repo.anos_com_dados():
         carregar_demo(repo, hoje.year, max(hoje.month - 1, 1))
 
     app = App(repo, caminho, demo=args.demo)
@@ -485,7 +547,7 @@ def main(argv: list[str] | None = None) -> int:
         return 130
     finally:
         repo.fechar()
-    return 0
+    return 1 if args.comando and app.falhou else 0
 
 
 if __name__ == "__main__":

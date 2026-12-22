@@ -123,7 +123,7 @@ COMANDOS = [
     ("notas [ano]", "lista as notas importadas"),
     ("exportar [ano] [--arquivo x.csv]", "salva as notas em CSV (abre no Excel)"),
     ("categoria <cnpj> <categoria>", "corrige a categoria de uma loja"),
-    ("remover <chave>", "apaga uma nota"),
+    ("remover <chave>", "apaga uma nota (pode ser só o final da chave que aparece em notas)"),
     ("limpar", "limpa a tela"),
     ("sair", "fecha o TaxLens"),
 ]

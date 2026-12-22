@@ -30,9 +30,12 @@ UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 
 # categoria da Pluggy (em inglês, minúsculas) -> categoria do TaxLens. A primeira que bater vence.
 # comparação pelo início das palavras ("fee" não pega "coffee", "taxes" não pega "taxi")
+# com espaço no fim = palavra inteira ("rent " não pega "rental")
 NAO_E_CONSUMO = ["income", "salary", "transfer", "investment", "loan", "financing", "credit card",
-                 "taxes", "fee", "interest", "insurance", "rent", "donation", "gambling", "same person",
-                 "pension", "withdraw"]
+                 "taxes", "fee", "interest", "insurance", "rent ", "donation", "gambling", "same person",
+                 "pension", "withdraw", "retirement", "entrepreneurial", "government aid", "mutual fund", "margin ",
+                 "late payment", "pix ", "ted ", "doc ", "bank slip", "legal obligation", "blocked balance",
+                 "alimony", "lottery", "online bet", "tax on", "land and building tax", "traffic ticket"]
 MAPA_CATEGORIAS = [
     ("farmacia", ["pharmac", "drugstore"]),
     ("combustivel", ["gas station", "fuel", "gasoline"]),
@@ -56,8 +59,8 @@ def _tem(texto: str, palavras: list[str]) -> bool:
 
 def categoria_taxlens(categoria_banco: str) -> str | None:
     """None = não é consumo (transferência, salário, investimento...)."""
-    c = (categoria_banco or "").lower()
-    if not c or _tem(c, NAO_E_CONSUMO):
+    c = (categoria_banco or "").lower() + " "
+    if not c.strip() or _tem(c, NAO_E_CONSUMO):
         return None
     for nossa, palavras in MAPA_CATEGORIAS:
         if _tem(c, palavras):
@@ -73,7 +76,9 @@ def para_compra(t: dict) -> Compra | None:
     if categoria is None:
         return None
     try:
-        valor = abs(Decimal(str(t["amount"]))).quantize(Decimal("0.01"))
+        # compra no exterior: amount vem na moeda original e amountInAccountCurrency em reais
+        bruto = t["amount"] if t.get("amountInAccountCurrency") is None else t["amountInAccountCurrency"]
+        valor = abs(Decimal(str(bruto))).quantize(Decimal("0.01"))
         dia = date.fromisoformat(str(t["date"])[:10])
         ident = str(t["id"])
     except (KeyError, InvalidOperation, ValueError):
@@ -161,9 +166,13 @@ def _cursor(proxima: str) -> str:
     return valores[0] if valores else proxima
 
 
-def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list[Compra], list[str]]:
-    """Compras de todas as contas e cartões das conexões. Devolve (compras, nomes dos bancos)."""
+def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list[Compra], list[str], int]:
+    """Compras de todas as contas e cartões das conexões.
+
+    Devolve (compras, nomes dos bancos, débitos que vieram sem categoria e ficaram de fora).
+    """
     resultado: dict[str, Compra] = {}
+    sem_categoria = 0
     bancos = []
     for item_id in itens:
         info = cliente.item(item_id)
@@ -173,4 +182,6 @@ def compras(cliente: ClientePluggy, itens: list[str], desde: date) -> tuple[list
                 c = para_compra(t)
                 if c:
                     resultado[c.id] = c
-    return sorted(resultado.values(), key=lambda c: (c.data, c.id)), bancos
+                elif t.get("type") == "DEBIT" and not t.get("category"):
+                    sem_categoria += 1
+    return sorted(resultado.values(), key=lambda c: (c.data, c.id)), bancos, sem_categoria
