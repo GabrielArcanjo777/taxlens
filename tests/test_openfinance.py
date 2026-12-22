@@ -9,7 +9,7 @@ from taxlens.analise import ALIQUOTAS_PADRAO, CalculadoraImpostos, Categorizador
 from taxlens.banco import Repositorio
 from taxlens.coletores import openfinance as of
 from taxlens.coletores.openfinance import ClientePluggy, ErroOpenFinance, categoria_taxlens, para_compra
-from taxlens.modelos import Compra, Item, Nota
+from taxlens.modelos import Compra, Contracheque, Item, Nota
 
 from .test_cli import Base
 
@@ -59,7 +59,12 @@ class TestCategorias(unittest.TestCase):
                  "Food delivery": "alimentacao", "Coffee shops": "alimentacao", "Telecommunications": "servicos",
                  "Taxi and ride-hailing": "outros", "Shopping": "outros",
                  "Transfers - PIX": None, "Bank fees": None, "Taxes": None, "Salary": None,
-                 "Credit card payment": None, "Investments": None, "": None}
+                 "Credit card payment": None, "Investments": None, "": None,
+                 # nomes da lista oficial da Pluggy
+                 "PIX": None, "TED": None, "DOC": None, "Bank slip": None, "Mutual funds": None, "Rent": None,
+                 "Tax on financial operations": None, "Online bet": None, "Lottery": None, "Alimony": None,
+                 "Urban land and building tax": None, "Late payment and overdraft costs": None,
+                 "Car rental": "outros", "Houseware": "casa"}
         for categoria, esperado in casos.items():
             self.assertEqual(categoria_taxlens(categoria), esperado, categoria)
 
@@ -71,6 +76,11 @@ class TestCategorias(unittest.TestCase):
         self.assertIsNone(para_compra({**transacao(), "status": "PENDING"}))
         self.assertIsNone(para_compra({**transacao(), "amount": "abc"}))
         self.assertIsNone(para_compra(transacao(valor=0)))
+
+    def test_compra_em_dolar_usa_o_valor_em_reais(self):
+        c = para_compra({**transacao(valor=100), "currencyCode": "USD", "amountInAccountCurrency": 550.0})
+        self.assertEqual(c.valor, Decimal("550.00"))
+        self.assertEqual(para_compra({**transacao(), "amountInAccountCurrency": None}).valor, Decimal("100.00"))
 
     def test_descricao_com_controle_e_limpa(self):
         c = para_compra(transacao(desc="LOJA\x1b[31m X"))
@@ -157,6 +167,50 @@ class TestEstimativa(unittest.TestCase):
         self.assertEqual(r.total_impostos, Decimal("101.00"))
         repo.fechar()
 
+    def test_raio_x_conferido_a_mao(self):
+        repo = Repositorio(":memory:")
+        for n in (nota("100.00", "22.00", "2026-01-05", "SUPERMERCADO A", "1" * 44),
+                  nota("200.00", "50.00", "2026-01-06", "SUPERMERCADO B", "2" * 44),
+                  nota("300.00", "48.00", "2026-02-07", "SUPERMERCADO C", "3" * 44),
+                  nota("150.00", "57.45", "2026-02-08", "POSTO D", "4" * 44)):
+            repo.salvar_nota(n)
+        repo.salvar_compras([compra("a", "80.00", "2026-03-01"),                  # 80 x (120/600) = 16,00
+                             compra("b", "99.90", "2026-03-02", "combustivel"),   # 99,90 x 38% = 37,96
+                             compra("c", "150.00", "2026-02-08", "combustivel"),  # é a nota do POSTO D
+                             compra("d", "150.00", "2026-02-11", "combustivel")])  # 3 dias depois: outra compra, 57,00
+        repo.salvar_contracheque(Contracheque("2026-01", Decimal("2800"), inss=Decimal("227.69")))
+        repo.salvar_contracheque(Contracheque("2026-02", Decimal("7000"), Decimal("500"), Decimal("781.27")))
+        r = CalculadoraImpostos(repo).resumo(2026)
+        repo.fechar()
+        self.assertEqual((r.inss, r.irrf), (Decimal("1008.96"), Decimal("500")))
+        self.assertEqual((r.gasto_compras, r.gasto_estimado), (Decimal("750.00"), Decimal("329.90")))
+        self.assertEqual((r.tributos_compras, r.tributos_estimados), (Decimal("177.45"), Decimal("110.96")))
+        self.assertEqual(r.total_impostos, Decimal("1797.37"))
+        self.assertEqual(r.dias_trabalhando_pro_governo, 67)  # 1797,37 / 9800 x 365 = 66,9
+        self.assertEqual(r.por_mes, {1: Decimal("299.69"), 2: Decimal("1443.72"), 3: Decimal("53.96")})
+        self.assertEqual(r.por_categoria, {"combustivel": (Decimal("399.90"), Decimal("152.41")),
+                                           "mercado": (Decimal("680.00"), Decimal("136.00"))})
+        self.assertEqual(r.top_lojas[0], ("COMPRA", Decimal("110.96")))
+        self.assertEqual(len(r.top_lojas), 5)
+
+    def test_nota_e_compra_na_virada_do_ano_contam_uma_vez(self):
+        repo = Repositorio(":memory:")
+        repo.salvar_nota(nota("100.00", "25.00", "2025-12-31T22:00:00"))
+        repo.salvar_compras([compra("a", "100.00", "2026-01-01")])  # o banco lançou no dia seguinte
+        calc = CalculadoraImpostos(repo)
+        self.assertEqual(calc.resumo(2025).total_impostos, Decimal("25.00"))
+        self.assertEqual(calc.resumo(2026).qtd_compras_banco, 0)
+        # uma segunda compra igual, no dia da nota, fica com a nota; a de janeiro volta a contar
+        repo.salvar_compras([compra("b", "100.00", "2025-12-31")])
+        self.assertEqual(calc.resumo(2025).qtd_compras_banco, 0)
+        self.assertEqual(calc.resumo(2026).qtd_compras_banco, 1)
+        repo.fechar()
+
+    def test_nota_que_nao_informa_imposto_nao_zera_a_media(self):
+        cat = Categorizador()
+        mudas = [nota("100", "0", f"2026-01-0{i}T10:00:00", chave=str(i) * 44) for i in range(1, 4)]
+        self.assertEqual(aliquotas_estimadas(mudas, cat)["mercado"], ALIQUOTAS_PADRAO["mercado"])
+
 
 class TestComandosBanco(Base):
     def test_conectar_guarda_segredo_no_cofre_e_nao_no_banco(self):
@@ -196,6 +250,37 @@ class TestComandosBanco(Base):
         self.assertEqual(self.rodar("resumo"), 0)
         self.assertIn("estimado", self.texto)
         self.assertIn("R$ 76,00", self.texto)
+
+    def conectar(self, *itens, entrada=None):
+        respostas = iter(["meu-client-id", ",".join(itens)])
+        with mock.patch("builtins.input", entrada or (lambda *a: next(respostas))), \
+             mock.patch.object(cli.getpass, "getpass", return_value="s"), \
+             mock.patch.object(ClientePluggy, "item", return_value={"connector": {"name": "Nubank"}}):
+            self.assertEqual(self.rodar("banco", "conectar"), 0)
+
+    def test_conexao_nova_puxa_o_ano_inteiro(self):
+        self.conectado()
+        with mock.patch.object(cli, "compras", return_value=([], ["Nubank"])) as puxar:
+            self.rodar("sincronizar")
+            self.conectar(ITEM, CONTA)  # incluiu mais um banco
+            self.rodar("sincronizar")
+        self.assertEqual(puxar.call_args_list[1].args[2], date.today() - timedelta(days=365))
+
+    def test_client_id_nao_vai_para_o_historico(self):
+        historico, ligado = [], [True]
+        falso = mock.Mock(set_auto_history=lambda v: ligado.__setitem__(0, v))
+        respostas = iter(["meu-client-id", ITEM])
+
+        def digitar(*a):  # o input() de verdade grava no histórico quando ele está ligado
+            r = next(respostas)
+            if ligado[0]:
+                historico.append(r)
+            return r
+
+        with mock.patch.dict("sys.modules", {"readline": falso}):
+            self.conectar(entrada=digitar)
+        self.assertEqual(historico, [])
+        self.assertTrue(ligado[0])  # volta a gravar os comandos normais
 
     def test_erro_do_banco_nao_derruba(self):
         self.conectado()

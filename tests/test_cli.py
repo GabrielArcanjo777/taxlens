@@ -59,6 +59,9 @@ class TestComandos(Base):
         self.assertIn("R$ 2.800,00", self.texto)
         self.assertEqual(self.rodar("resumo", "2026"), 0)
         self.assertIn("R$ 242,83", self.texto)  # 13,42 + 229,41
+        self.assertRegex(self.texto, r"INSS \(1 mês\) +R\$ 229,41")
+        self.assertRegex(self.texto, r"imposto de renda +R\$ 0,00")
+        self.assertRegex(self.texto, r"de tudo que você comprou +24,0% era imposto")  # 13,42 / 55,87
 
     def test_contracheque_invalido(self):
         self.assertEqual(self.rodar("contracheque", "setembro", "--bruto", "1"), 2)
@@ -104,6 +107,16 @@ class TestComandos(Base):
         self.assertEqual(self.rodar("exportar", "2026", "--arquivo", str(self.dir / "nada" / "x.csv")), 2)
         self.assertIn("não existe", self.texto)
 
+    def test_exportar_com_o_csv_aberto_no_excel(self):
+        self.rodar("importar", str(FIXTURE))
+        destino = self.dir / "x.csv"
+        with mock.patch.object(Path, "open", side_effect=PermissionError(13, "em uso")):
+            self.assertEqual(self.rodar("exportar", "2026", "--arquivo", str(destino)), 2)
+        self.assertIn("não consegui gravar", self.texto)
+
+    def test_contracheque_com_valor_absurdo(self):
+        self.assertEqual(self.rodar("contracheque", "2026-09", "--bruto", "9" * 40), 2)
+
     def test_arquivo_que_nao_e_banco(self):
         self.db.write_text("isso não é um banco SQLite", encoding="utf-8")
         self.assertEqual(self.rodar("resumo"), 2)
@@ -126,6 +139,11 @@ class TestComandos(Base):
         self.assertEqual(cli._celula_csv("=HYPERLINK(\"x\")"), "'=HYPERLINK(\"x\")")
         self.assertEqual(cli._celula_csv("+1"), "'+1")
         self.assertEqual(cli._celula_csv("LOJA"), "LOJA")
+        pagina = self.dir / "formula.html"
+        pagina.write_text(FIXTURE.read_text(encoding="utf-8").replace("SUPERMERCADO EXEMPLO", "=1+1"), encoding="utf-8")
+        self.rodar("importar", str(pagina))
+        self.rodar("exportar", "2026", "--arquivo", str(self.dir / "f.csv"))
+        self.assertIn(";'=1+1 LTDA;", (self.dir / "f.csv").read_text(encoding="utf-8-sig"))
 
     def test_categoria_e_remover(self):
         self.rodar("importar", str(FIXTURE))
@@ -208,6 +226,16 @@ class TestShell(Base):
         self.assertEqual(cli.entrada_direta(f"'{FIXTURE}'"), str(FIXTURE))
         self.assertIsNone(cli.entrada_direta("resumo 2026"))
         self.assertIsNone(cli.entrada_direta("arquivo_que_nao_existe.jpg"))
+
+    @unittest.skipIf(os.name == "nt", "barra invertida é separador de pasta no Windows")
+    def test_arrastar_arquivo_com_espaco_no_mac(self):  # o terminal cola "minha\\ nota.html"
+        nota = self.dir / "minha nota.html"
+        nota.touch()
+        self.assertEqual(cli.entrada_direta(str(nota).replace(" ", "\\ ")), str(nota))
+
+    def test_til_de_usuario_que_nao_existe_nao_fecha_o_programa(self):
+        with mock.patch.object(Path, "expanduser", side_effect=RuntimeError("sem pasta pessoal")):
+            self.assertIsNone(cli.entrada_direta("~ninguem/cupom.jpg"))
 
     def test_ctrl_d_sai(self):
         with mock.patch("builtins.input", side_effect=EOFError), \

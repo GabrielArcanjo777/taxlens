@@ -72,7 +72,7 @@ Não existe (ainda) um site oficial onde o consumidor do RJ veja todas as NFC-e 
 3. Rode `taxlens banco conectar` e cole esses dados. O Client Secret vai para o cofre do sistema (Gerenciador de Credenciais do Windows), nunca para arquivo.
 4. Daí em diante é só `taxlens sincronizar`.
 
-Compras do banco não trazem nota, então o imposto delas é **estimado** pela categoria: com 3 notas ou mais de uma categoria, vale a média das suas notas; antes disso, uma média aproximada na linha da tabela do IBPT. Quando a mesma compra também tem nota importada (mesmo valor e data), vale o valor exato da nota e a compra não é contada duas vezes. Transferências, Pix para pessoas, salário, investimentos e pagamento de fatura ficam de fora.
+Compras do banco não trazem nota, então o imposto delas é **estimado** pela categoria: com 3 notas ou mais de uma categoria (que informem o imposto), vale a média das suas notas; antes disso, uma média aproximada na linha da tabela do IBPT. Quando a mesma compra também tem nota importada (mesmo valor e data), vale o valor exato da nota e a compra não é contada duas vezes. Transferências, Pix para pessoas, salário, investimentos e pagamento de fatura ficam de fora.
 
 ### Plano B: pasta de cupons
 
