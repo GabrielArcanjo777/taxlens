@@ -28,7 +28,7 @@ from .coletores import ColetorQRCode, ErroColeta, ErroDefinitivo
 from .coletores.openfinance import UUID, ClientePluggy, ErroOpenFinance, compras
 from .coletores.pasta import pendentes
 from .demo import carregar_demo
-from .modelos import Contracheque, dinheiro, so_digitos
+from .modelos import VALOR_MAXIMO, Contracheque, dinheiro, expandir, so_digitos
 
 WINDOWS = os.name == "nt"
 PASTA_PADRAO = Path.home() / "TaxLens" / "cupons"
@@ -125,7 +125,25 @@ def _valor(nome: str, texto: str) -> Decimal:
     limpo = texto.replace("R$", "").strip()
     if not VALOR.fullmatch(limpo):
         raise ErroUso(f"não entendi o valor de {nome}: {texto} (exemplo: 2800 ou 2.800,50)")
-    return dinheiro(limpo)
+    valor = dinheiro(limpo)
+    if valor > VALOR_MAXIMO:
+        raise ErroUso(f"o valor de {nome} é grande demais: confira")
+    return valor
+
+
+@contextlib.contextmanager
+def _sem_historico():
+    """O que for digitado aqui dentro não vai para o arquivo de histórico."""
+    try:
+        import readline
+    except ImportError:  # Windows
+        yield
+        return
+    readline.set_auto_history(False)
+    try:
+        yield
+    finally:
+        readline.set_auto_history(True)
 
 
 # ---------------------------------------------------------------- comandos
@@ -191,9 +209,10 @@ class App:
             "     e o [bold]ID de cada conexão[/] (clicando nela na página Demo).\n"
             "  O Client Secret fica no cofre do sistema (Gerenciador de Credenciais do Windows), não em arquivo.\n"
         )
-        client_id = input("  Client ID: ").strip()
-        secret = getpass.getpass("  Client Secret (não aparece enquanto digita): ").strip()
-        itens = [i for i in re.split(r"[,;\s]+", input("  IDs das conexões (separe por vírgula): ")) if i]
+        with _sem_historico():
+            client_id = input("  Client ID: ").strip()
+            secret = getpass.getpass("  Client Secret (não aparece enquanto digita): ").strip()
+            itens = [i for i in re.split(r"[,;\s]+", input("  IDs das conexões (separe por vírgula): ")) if i]
         if not client_id or not secret or not itens:
             raise ErroUso("faltou informar Client ID, Client Secret ou as conexões")
         invalidos = [i for i in itens if not UUID.match(i)]
@@ -210,6 +229,7 @@ class App:
         except segredos.ErroCofre as e:
             raise ErroUso(str(e)) from None
         self.repo.definir_config("pluggy_itens", json.dumps(itens))
+        self.repo.remover_config("pluggy_ultima")  # um banco novo precisa puxar o ano inteiro, não só 10 dias
         ui.ok(f"conectado: {', '.join(nomes)}. Agora é só rodar: sincronizar")
 
     def _banco_status(self):
@@ -247,7 +267,7 @@ class App:
     # ---------- pasta de cupons ----------
     def _pasta_cupons(self, informada: str | None) -> Path | None:
         if informada:
-            pasta = Path(informada.strip().strip("\"'")).expanduser().resolve()
+            pasta = expandir(informada.strip().strip("\"'")).resolve()
             if not pasta.is_dir():
                 raise ErroUso(f"a pasta {pasta} não existe")
             self.repo.definir_config("pasta_cupons", str(pasta))
@@ -329,7 +349,7 @@ class App:
         if not notas:
             ui.info(f"nenhuma nota em {args.ano} para exportar.")
             return
-        destino = Path(args.arquivo or f"taxlens-{args.ano}.csv").expanduser()
+        destino = expandir(args.arquivo or f"taxlens-{args.ano}.csv")
         if destino.suffix.lower() != ".csv":
             raise ErroUso("o arquivo precisa terminar em .csv")
         if destino.exists() and not args.forcar:
@@ -338,7 +358,11 @@ class App:
             raise ErroUso(f"a pasta {destino.parent} não existe")
         cat = Categorizador(self.repo.categorias_manuais())
         # utf-8-sig + ';' = abre certinho no Excel em português
-        with destino.open("w", newline="", encoding="utf-8-sig") as f:
+        try:
+            f = destino.open("w", newline="", encoding="utf-8-sig")
+        except OSError as e:  # no Windows, o Excel aberto segura o arquivo
+            raise ErroUso(f"não consegui gravar {destino} ({type(e).__name__}): ele está aberto no Excel?") from None
+        with f:
             w = csv.writer(f, delimiter=";")
             w.writerow(["data", "loja", "cnpj", "categoria", "total", "tributos", "percentual", "chave"])
             for n in notas:
@@ -417,10 +441,12 @@ def entrada_direta(linha: str) -> str | None:
     s = linha.strip().strip("\"'")
     if s.lower().startswith(("http://", "https://")):
         return s
-    try:
-        return s if Path(s).expanduser().is_file() else None
-    except (OSError, ValueError):
-        return None
+    candidatos = [s] if WINDOWS else [s, re.sub(r"\\(.)", r"\1", s)]  # o Mac cola "minha\ nota.html"
+    for c in candidatos:
+        with contextlib.suppress(OSError, ValueError):
+            if expandir(c).is_file():
+                return c
+    return None
 
 
 def ler_comando(demo: bool, tem_readline: bool) -> str:
@@ -490,8 +516,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.demo:
         caminho = caminho_padrao().with_name("demo.db")
+    elif args.db:
+        caminho = expandir(args.db)
     else:
-        caminho = Path(args.db).expanduser() if args.db else caminho_padrao()
+        caminho = caminho_padrao()
     try:
         repo = Repositorio(caminho)
     except (OSError, sqlite3.Error) as e:

@@ -117,7 +117,13 @@ class CalculadoraImpostos:
             por_loja[n.nome_loja] += n.valor_tributos
 
         aliquotas = aliquotas_estimadas(notas, cat)
-        for cp in compras_sem_nota(self.repo.compras_do_ano(ano), notas):
+        # na virada do ano a nota pode ser de 31/12 e o banco lançar em 01/01: cruza com os anos vizinhos
+        vizinhos = (ano - 1, ano, ano + 1)
+        compras = [c for a in vizinhos for c in self.repo.compras_do_ano(a)]
+        todas_notas = [n for a in vizinhos for n in (notas if a == ano else self.repo.notas_do_ano(a))]
+        for cp in compras_sem_nota(compras, todas_notas):
+            if cp.data.year != ano:
+                continue
             trib = (cp.valor * aliquotas[cp.categoria]).quantize(Decimal("0.01"))
             r.qtd_compras_banco += 1
             r.gasto_estimado += cp.valor
@@ -145,6 +151,8 @@ def aliquotas_estimadas(notas: list[Nota], cat: Categorizador) -> dict[str, Deci
     """Alíquota por categoria: média das suas notas (se houver o bastante) ou a padrão."""
     soma: dict[str, list] = defaultdict(lambda: [Decimal("0"), Decimal("0"), 0])
     for n in notas:
+        if not n.valor_tributos:  # a nota não informou o imposto; não quer dizer que foi zero
+            continue
         s = soma[cat.categoria(n)]
         s[0] += n.valor_total
         s[1] += n.valor_tributos
