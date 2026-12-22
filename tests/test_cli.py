@@ -71,17 +71,18 @@ class TestComandos(Base):
         self.rodar("contracheque", "2026-09", "--bruto", "1000", "--inss", "75")
         self.rodar("contracheque", "2026-9", "--bruto", "2000", "--inss", "150")  # corrige o mesmo mês
         repo = Repositorio(self.db)
-        self.addCleanup(repo.fechar)
-        self.assertEqual([(c.mes, str(c.salario_bruto)) for c in repo.contracheques_do_ano(2026)],
-                         [("2026-09", "2000")])
+        salvos = repo.contracheques_do_ano(2026)
+        repo.fechar()  # antes do tearDown: o Windows não apaga arquivo aberto
+        self.assertEqual([(c.mes, str(c.salario_bruto)) for c in salvos], [("2026-09", "2000")])
 
     def test_contracheque_recusa_valor_que_nao_e_numero(self):
         for campos in (["--bruto", "abc"], ["--bruto", "2800", "--inss", "abc"], ["--bruto", "2.800.00"]):
             self.assertEqual(self.rodar("contracheque", "2026-09", *campos), 2, campos)
         self.assertIn("não entendi o valor de --inss: abc", self.texto)
         repo = Repositorio(self.db)
-        self.addCleanup(repo.fechar)
-        self.assertEqual(repo.contracheques_do_ano(2026), [])
+        salvos = repo.contracheques_do_ano(2026)
+        repo.fechar()
+        self.assertEqual(salvos, [])
         for bruto in ("2800", "2800,50", "2800.50", "2.800,50", "R$ 2.800"):
             self.assertEqual(self.rodar("contracheque", "2026-09", "--bruto", bruto), 0, bruto)
 
