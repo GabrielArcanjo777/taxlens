@@ -15,16 +15,17 @@
 <main>
   <form id="conta" autocomplete="off">
     <h1>Quanto do seu salário vira imposto?</h1>
-    <p class="guia">Troque os números pelos seus. A conta muda na hora e nada sai do seu celular ou computador.</p>
+    <p class="guia">Troque os números pelos seus. Nada sai do seu aparelho.</p>
 
     <div class="salario">
-      <label for="salario">Quanto você ganha por mês, antes dos descontos</label>
+      <label for="salario">Salário por mês, antes dos descontos</label>
       <span class="reais"><input id="salario" inputmode="decimal" maxlength="12" value="2.800"></span>
       <label class="marcar"><input id="carteira" type="checkbox" checked> Tenho carteira assinada</label>
     </div>
 
     <fieldset>
-      <legend>Quanto você gasta por mês</legend>
+      <legend>Gastos por mês</legend>
+      <p class="cor">Em vermelho, o imposto que já vem no preço.</p>
       <div id="gastos"></div>
     </fieldset>
     <p id="alerta" class="alerta" role="status" hidden></p>
@@ -44,22 +45,22 @@
   </div>
 
   <section class="entenda">
-    <h2>Entenda a conta</h2>
+    <h2>Dúvidas</h2>
     <details>
       <summary>Que imposto é esse nas compras?</summary>
-      <p>O preço da prateleira já vem com imposto dentro. De cada R$ 100 no mercado, cerca de R$ 22 são imposto. Em gasolina, cerca de R$ 38. A nota fiscal mostra esse valor no fim, como “tributos aproximados”.</p>
+      <p>O que já vem no preço. A nota fiscal mostra no fim, como “tributos aproximados”.</p>
     </details>
     <details>
       <summary>O INSS também é imposto?</summary>
-      <p>Não é igual aos outros: ele paga sua aposentadoria, o auxílio-doença e a licença-maternidade. Entra na conta porque também sai do salário antes de você receber.</p>
+      <p>Não igual aos outros: ele paga aposentadoria e auxílio-doença. Entra aqui porque sai do salário antes de você receber.</p>
     </details>
     <details>
       <summary>O número é exato?</summary>
-      <p>O desconto do contracheque segue as tabelas de INSS e de imposto de renda de 2026, sem contar dependentes nem outros descontos. A parte das compras é uma estimativa: usa um percentual médio para cada tipo de gasto. IPVA, IPTU e aluguel não entram.</p>
+      <p>O contracheque segue as tabelas de 2026, sem dependentes. As compras são estimativa, por percentual médio. IPVA, IPTU e aluguel não entram.</p>
     </details>
     <details>
-      <summary>Dá para saber o valor certo das minhas compras?</summary>
-      <p>Sim. Instalado no computador, o TaxLens lê suas notas fiscais e as compras do banco e soma o ano inteiro. <a href="terminal/">Ver o programa com dados de exemplo</a> ou <a href="https://github.com/GabrielArcanjo777/taxlens">instalar pelo GitHub</a>.</p>
+      <summary>Dá para saber o valor certo?</summary>
+      <p>Sim, com o TaxLens instalado: ele lê suas notas e as compras do banco. <a href="terminal/">Ver o programa com dados de exemplo</a> ou <a href="https://github.com/GabrielArcanjo777/taxlens">instalar pelo GitHub</a>.</p>
     </details>
   </section>
 </main>

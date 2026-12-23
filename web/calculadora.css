@@ -90,6 +90,7 @@ legend { padding: 0; font-size: 1.5rem; }
 .gasto label { line-height: 1.25; align-self: end; }
 .gasto .reais { grid-row: 1 / 3; grid-column: 2; }
 .gasto output { color: var(--imposto); font-size: 1rem; align-self: start; }
+.cor { margin-top: .25rem; color: var(--imposto); }
 .alerta { margin-top: 1rem; padding: .8rem 1rem; background: var(--papel); border-radius: 6px; }
 
 .lado { background: var(--azul); padding: 2rem 1.25rem 3rem; }
@@ -111,13 +112,9 @@ legend { padding: 0; font-size: 1.5rem; }
 .dias { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; padding: 0; margin-top: 1rem; list-style: none; }
 .dias li {
   aspect-ratio: 1;
-  display: grid;
-  place-items: center;
   border: 1px solid #a89b5e;
-  font-size: .75rem;
-  color: #6b6135;
 }
-.dias .pago { background: var(--imposto); border-color: var(--imposto); color: #fff; font-weight: 700; }
+.dias .pago { background: var(--imposto); border-color: var(--imposto); }
 .cupom h3 { margin-top: 1.5rem; padding-top: 1rem; border-top: 2px dashed var(--tinta); font-size: 1rem; }
 dl div { display: flex; justify-content: space-between; gap: 1rem; padding-block: .3rem; }
 dd { font-weight: 700; white-space: nowrap; }
@@ -154,6 +151,6 @@ details p { padding-bottom: 1rem; max-width: 62ch; }
   .gasto { grid-template-columns: minmax(0, 1fr) 9.5rem auto; }
   .gasto label, .gasto output { align-self: center; }
   .gasto .reais { grid-row: 1; }
-  .gasto output { min-width: 9.5rem; text-align: right; }
+  .gasto output { min-width: 5rem; text-align: right; }
   .barra { display: none; }
 }

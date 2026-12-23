@@ -3,12 +3,12 @@ import { calcular } from "./conta.js";
 const $ = (id) => document.getElementById(id);
 const GASTOS = [
   ["mercado", "Mercado", 700],
-  ["servicos", "Luz, água, internet e celular", 350],
+  ["servicos", "Contas de casa", 350],
   ["combustivel", "Gasolina", 200],
-  ["alimentacao", "Lanche, restaurante e delivery", 200],
+  ["alimentacao", "Lanche e restaurante", 200],
   ["farmacia", "Farmácia", 80],
   ["vestuario", "Roupa e calçado", 120],
-  ["eletronicos", "Celular, TV e eletrodoméstico", 100],
+  ["eletronicos", "Eletrônicos", 100],
   ["outros", "Outras compras", 150],
 ];
 const DIAS = 30;
@@ -33,9 +33,8 @@ for (const [categoria, nome, exemplo] of GASTOS) {
     <output id="${categoria}-imposto" for="${categoria}"></output>`;
   $("gastos").append(linha);
 }
-$("dias").append(...Array.from({ length: DIAS }, (_, dia) => {
+$("dias").append(...Array.from({ length: DIAS }, () => {
   const item = document.createElement("li");
-  item.textContent = dia + 1;
   return item;
 }));
 
@@ -59,7 +58,7 @@ function atualizar() {
   const total = nasCompras + Math.round(conta.inss) + Math.round(conta.ir);
 
   for (const [categoria] of GASTOS) {
-    $(`${categoria}-imposto`).textContent = `${reais.format(conta.compras[categoria])} de imposto`;
+    $(`${categoria}-imposto`).textContent = reais.format(conta.compras[categoria]);
   }
 
   const dias = conta.parte === null ? 0 : Math.min(DIAS, Math.round(conta.parte * DIAS));
@@ -69,10 +68,10 @@ function atualizar() {
   for (const [indice, dia] of [...$("dias").children].entries()) dia.classList.toggle("pago", indice < dias);
   $("frase").textContent = conta.parte === null
     ? "Ponha quanto você ganha para ver quantos dias de trabalho isso dá."
-    : `É como trabalhar ${dias} ${dias === 1 ? "dia" : "dias"} do mês só para pagar imposto. De cada R$ 100 que você ganha, ${reais.format(conta.parte * 100)} ${Math.round(conta.parte * 100) === 1 ? "é" : "são"} imposto.`;
+    : `É como trabalhar ${dias} ${dias === 1 ? "dia" : "dias"} do mês só para pagar imposto.`;
 
   const origem = [linha("Escondido nas compras", nasCompras)];
-  if (comCarteira) origem.unshift(linha("INSS, no contracheque", conta.inss), linha("Imposto de renda", conta.ir));
+  if (comCarteira) origem.unshift(linha("INSS", conta.inss), linha("Imposto de renda", conta.ir));
   $("origem").replaceChildren(...origem);
 
   const sobra = salario - conta.inss - conta.ir;
