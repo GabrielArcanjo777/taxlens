@@ -49,4 +49,5 @@ def montar(saida: Path = SAIDA) -> Path:
 
 if __name__ == "__main__":
     pasta = montar()
-    print(f"Site em {pasta.relative_to(RAIZ)}, {(pasta / 'terminal' / 'taxlens.zip').stat().st_size // 1024} KB de Python")
+    zip_kb = (pasta / "terminal" / "taxlens.zip").stat().st_size // 1024
+    print(f"Site em {pasta.relative_to(RAIZ)}, {zip_kb} KB de Python")
