@@ -61,7 +61,8 @@ class TestMontarSite(unittest.TestCase):
     def test_zip_abre_sozinho_e_sem_nada_alem_do_codigo(self):
         with tempfile.TemporaryDirectory() as pasta:
             site = carregar("scripts/montar_site.py").montar(Path(pasta) / "site")
-            for nome in ("index.html", ".nojekyll", "pagamento/index.html", "pagamento/pagamento.js", "trabalho.js", "numeros.js"):
+            pagamento = ("pagamento/index.html", "pagamento/pagamento.js", "trabalho.js", "numeros.js")
+            for nome in ("index.html", ".nojekyll", *pagamento):
                 self.assertTrue((site / nome).exists(), nome)
             aliquotas = json.loads((site / "aliquotas.json").read_text(encoding="utf-8"))
             self.assertEqual(aliquotas["mercado"], float(ALIQUOTAS_PADRAO["mercado"]))
