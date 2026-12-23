@@ -139,6 +139,10 @@ Seus dados ficam só no seu computador. O TaxLens só acessa sites `*.gov.br` e,
 - Se a nota não informa o imposto, ela entra com R$ 0,00 e o TaxLens avisa na importação.
 - O parser foi escrito para o layout padrão da página de consulta da NFC-e e testado com uma nota de exemplo. Se a SEFAZ do seu estado usar outro layout, salve a página em `tests/fixtures/` e ajuste `parsers/nfce.py`.
 
+## Como foi feito
+
+Programei com ajuda de IA (Claude Code), no código, nos testes e na documentação.
+
 ## Roadmap
 
 - [x] MVP: QR Code, contracheque, resumo no terminal
