@@ -6,13 +6,13 @@
 }
 @font-face {
   font-family: "Cupom";
-  src: url("fontes/jetbrains-mono.woff2") format("woff2");
+  src: url("fontes/cupom.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
 @font-face {
   font-family: "Cupom";
-  src: url("fontes/jetbrains-mono-negrito.woff2") format("woff2");
+  src: url("fontes/cupom-negrito.woff2") format("woff2");
   font-weight: 700;
   font-display: swap;
 }
@@ -40,7 +40,8 @@ a { color: var(--azul); }
 
 main { display: grid; }
 #conta, .entenda { padding: 1.5rem 1.25rem; }
-h1 { font-size: clamp(2rem, 1.3rem + 3vw, 3.25rem); line-height: 1.05; letter-spacing: -.025em; font-weight: 800; text-wrap: balance; }
+h1, h2, legend { font-family: "Cupom", monospace; font-weight: 700; letter-spacing: -.045em; }
+h1 { font-size: clamp(2.25rem, 1.2rem + 3.6vw, 3.5rem); line-height: 1.1; text-wrap: balance; }
 h2 { font-size: 1.5rem; line-height: 1.2; }
 .guia { margin-top: .75rem; color: var(--apagado); max-width: 46ch; }
 
@@ -77,7 +78,7 @@ label { font-weight: 600; }
 .marcar input { width: 1.4rem; height: 1.4rem; accent-color: var(--azul); }
 
 fieldset { border: 0; padding: 0; margin-top: 1.25rem; min-width: 0; }
-legend { padding: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: -.01em; }
+legend { padding: 0; font-size: 1.5rem; }
 .gasto {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 8.75rem;
@@ -123,7 +124,7 @@ dd { font-weight: 700; white-space: nowrap; }
 .soma { margin-top: .5rem; padding-top: .5rem; border-top: 2px dashed var(--tinta); }
 
 .entenda { padding-bottom: 6rem; }
-.entenda h2 { font-weight: 800; margin-bottom: .5rem; }
+.entenda h2 { margin-bottom: .5rem; }
 details { border-bottom: 1px solid #d9dce6; }
 summary { padding-block: .85rem; font-weight: 600; cursor: pointer; }
 details p { padding-bottom: 1rem; max-width: 62ch; }

@@ -460,7 +460,7 @@ def ler_comando(demo: bool, tem_readline: bool) -> str:
         prompt = (f"\001\033[1;38;2;0;217;245m\002taxlens\001\033[0m\002{sufixo} "
                   f"\001\033[1;38;2;123;97;255m\002›\001\033[0m\002 ")
         return input(prompt)
-    ui.console.print(f"[bold {ui.DESTAQUE}]taxlens[/]{sufixo} [bold {ui.VIOLETA}]›[/] ", end="")
+    ui.console.print(f"[bold {ui.DESTAQUE}]taxlens[/]{sufixo} [bold {ui.BORDA}]›[/] ", end="")
     return input()
 
 
