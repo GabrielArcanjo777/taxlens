@@ -460,8 +460,37 @@ def ler_comando(demo: bool, tem_readline: bool) -> str:
         prompt = (f"\001\033[1;38;2;0;217;245m\002taxlens\001\033[0m\002{sufixo} "
                   f"\001\033[1;38;2;123;97;255m\002›\001\033[0m\002 ")
         return input(prompt)
-    ui.console.print(f"[bold {ui.DESTAQUE}]taxlens[/]{sufixo} [bold {ui.VIOLETA}]›[/] ", end="")
+    ui.console.print(f"[bold {ui.DESTAQUE}]taxlens[/]{sufixo} [bold {ui.BORDA}]›[/] ", end="")
     return input()
+
+
+def processar(app: App, parser: Parser, linha: str, demo: bool) -> bool:
+    """Roda uma linha digitada no modo interativo. Devolve False quando a pessoa pede para sair."""
+    cmd = linha.split()[0].lower()
+    if cmd in ("sair", "exit", "quit"):
+        return False
+    if cmd in ("ajuda", "help", "?"):
+        ui.ajuda()
+        return True
+    if cmd in ("limpar", "clear", "cls"):
+        ui.console.clear()
+        ui.banner(demo)
+        return True
+    try:
+        if entrada := entrada_direta(linha):
+            args = argparse.Namespace(comando="importar", entradas=[entrada])
+        else:
+            args = parser.parse_args(dividir_linha(linha))
+        if args.comando:
+            app.executar(args)
+    except ErroUso as e:
+        if str(e):
+            ui.erro(str(e), dica=True)
+    except ValueError as e:  # aspas não fechadas etc.
+        ui.erro(f"não entendi o comando ({e})")
+    except KeyboardInterrupt:
+        print()
+    return True
 
 
 def shell(app: App, parser: Parser, demo: bool) -> None:
@@ -476,31 +505,8 @@ def shell(app: App, parser: Parser, demo: bool) -> None:
             break
         if not linha:
             continue
-        cmd = linha.split()[0].lower()
-        if cmd in ("sair", "exit", "quit"):
+        if not processar(app, parser, linha, demo):
             break
-        if cmd in ("ajuda", "help", "?"):
-            ui.ajuda()
-            continue
-        if cmd in ("limpar", "clear", "cls"):
-            ui.console.clear()
-            ui.banner(demo)
-            continue
-        try:
-            if entrada := entrada_direta(linha):
-                args = argparse.Namespace(comando="importar", entradas=[entrada])
-            else:
-                args = parser.parse_args(dividir_linha(linha))
-            if not args.comando:
-                continue
-            app.executar(args)
-        except ErroUso as e:
-            if str(e):
-                ui.erro(str(e), dica=True)
-        except ValueError as e:  # aspas não fechadas etc.
-            ui.erro(f"não entendi o comando ({e})")
-        except KeyboardInterrupt:
-            print()
     ui.console.print(f"  [grey50]até mais. seus dados ficam em[/] {ui.escape(str(app.caminho))}\n")
 
 

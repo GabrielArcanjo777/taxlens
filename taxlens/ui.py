@@ -26,11 +26,11 @@ BANNER = r"""
    ╚═╝   ╚═╝  ╚═╝╚═╝  ╚═╝╚══════╝╚══════╝╚═╝  ╚═══╝╚══════╝
 """.strip("\n")
 
-# degradê: verde -> ciano -> violeta
-CORES = [(0x00, 0xF5, 0xA0), (0x00, 0xD9, 0xF5), (0x7B, 0x61, 0xFF)]
-DESTAQUE = "#00D9F5"
-VERDE = "#00F5A0"
-VIOLETA = "#7B61FF"
+# amarelo de cupom nos títulos, vermelho só no que é imposto, azul de caneta nas bordas
+DESTAQUE = "#FFD84D"
+IMPOSTO = "#FF6F61"
+BORDA = "#7F9BF0"
+CERTO = "#5CC98B"
 
 NOMES_CATEGORIA = {
     "mercado": "Mercado", "farmacia": "Farmácia", "combustivel": "Combustível",
@@ -38,15 +38,6 @@ NOMES_CATEGORIA = {
     "casa": "Casa", "servicos": "Serviços", "outros": "Outros",
 }
 MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"]
-
-
-def _cor(pos: float) -> str:
-    """Cor do degradê na posição 0..1."""
-    trecho = min(int(pos * (len(CORES) - 1)), len(CORES) - 2)
-    local = pos * (len(CORES) - 1) - trecho
-    a, b = CORES[trecho], CORES[trecho + 1]
-    r, g, bl = (round(a[i] + (b[i] - a[i]) * local) for i in range(3))
-    return f"#{r:02x}{g:02x}{bl:02x}"
 
 
 def brl(valor: Decimal) -> str:
@@ -62,9 +53,7 @@ def pct(valor: Decimal) -> str:
 
 def barra(valor: Decimal, maximo: Decimal, largura: int = 24) -> Text:
     cheio = 0 if not maximo else round(float(valor / maximo) * largura)
-    t = Text()
-    for i in range(cheio):
-        t.append("█", style=_cor(i / max(largura - 1, 1)))
+    t = Text("█" * cheio, style=IMPOSTO)
     t.append("░" * (largura - cheio), style="grey23")
     return t
 
@@ -72,7 +61,7 @@ def barra(valor: Decimal, maximo: Decimal, largura: int = 24) -> Text:
 # ---------------------------------------------------------------- mensagens
 # ok/aviso/erro recebem texto puro (pode vir de nota ou do usuário), então escapamos o markup
 def ok(msg: str) -> None:
-    console.print(f"[bold {VERDE}]✔[/] {escape(msg)}")
+    console.print(f"[bold {CERTO}]✔[/] {escape(msg)}")
 
 
 def aviso(msg: str) -> None:
@@ -97,12 +86,9 @@ def banner(demo: bool = False) -> None:
         largura = len(linhas[0])
     console.print()
     for linha in linhas:
-        t = Text("  ")
-        for i, ch in enumerate(linha):
-            t.append(ch, style=f"bold {_cor(i / (largura - 1))}")
-        console.print(t)
+        console.print(Text(f"  {linha}", style=f"bold {DESTAQUE}"))
     sub = Text("  ")
-    sub.append(f"v{__version__}", style=f"bold {VIOLETA}")
+    sub.append(f"v{__version__}", style=f"bold {BORDA}")
     sub.append(" · quanto do seu dinheiro vira imposto", style="grey62")
     if demo:
         sub.append("  [modo demo: dados fictícios]", style="bold yellow")
@@ -149,7 +135,7 @@ def mostrar_nota(n: Nota, categoria: str) -> None:
     corpo.add_row("itens", str(len(n.itens)))
     corpo.add_row("total", brl(n.valor_total))
     corpo.add_row(
-        "impostos", f"[bold {VERDE}]{brl(n.valor_tributos)}[/] [grey62]({pct(n.percentual_tributos)} da compra)[/]"
+        "impostos", f"[bold {IMPOSTO}]{brl(n.valor_tributos)}[/] [grey62]({pct(n.percentual_tributos)} da compra)[/]"
     )
     console.print(Panel(corpo, title="[bold]nota importada[/]", title_align="left",
                         border_style=DESTAQUE, box=box.ROUNDED, expand=False))
@@ -165,7 +151,7 @@ def tabela_notas(notas: list[Nota], cat: Categorizador, ano: int) -> None:
     t.add_column("loja", max_width=32, overflow="ellipsis", no_wrap=True)
     t.add_column("categoria", style="grey70")
     t.add_column("total", justify="right")
-    t.add_column("impostos", justify="right", style=VERDE)
+    t.add_column("impostos", justify="right", style=IMPOSTO)
     t.add_column("chave", style="grey50", no_wrap=True)
     for n in notas:
         t.add_row(n.data_emissao.strftime("%d/%m"), escape(n.nome_loja),
@@ -183,10 +169,10 @@ def painel_resumo(r: ResumoAno) -> None:
     topo = Table.grid(padding=(0, 3))
     topo.add_column(style="grey62")
     topo.add_column(justify="right")
-    topo.add_row("total pago em impostos", f"[bold {VERDE}]{brl(r.total_impostos)}[/]")
+    topo.add_row("total pago em impostos", f"[bold {IMPOSTO}]{brl(r.total_impostos)}[/]")
     if r.percentual_salario is not None:
         topo.add_row("do seu salário bruto", f"[bold]{pct(r.percentual_salario)}[/]")
-        topo.add_row("dias trabalhando pro governo", f"[bold {VIOLETA}]{r.dias_trabalhando_pro_governo} de 365[/]")
+        topo.add_row("dias trabalhando pro governo", f"[bold {IMPOSTO}]{r.dias_trabalhando_pro_governo} de 365[/]")
     topo.add_row("", "")
     notas = "nota" if r.qtd_notas == 1 else "notas"
     meses = "mês" if r.meses_contracheque == 1 else "meses"
@@ -237,7 +223,7 @@ def painel_resumo(r: ResumoAno) -> None:
         partes += [Text(""), Text("lojas onde mais foi imposto", style=f"bold {DESTAQUE}"), lojas]
 
     console.print(Panel(Group(*partes), title=f"[bold]raio-x {r.ano}[/]", title_align="left",
-                        border_style=VIOLETA, box=box.ROUNDED, padding=(1, 2), expand=False))
+                        border_style=BORDA, box=box.ROUNDED, padding=(1, 2), expand=False))
     console.print("  [grey50]* tributos das compras = valor aproximado informado na nota (Lei 12.741/2012)[/]")
     if r.qtd_compras_banco:
         console.print("  [grey50]* compras do banco sem nota: imposto estimado pela categoria "

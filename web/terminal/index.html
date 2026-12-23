@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="TaxLens rodando no navegador com dados inventados: quanto do que você ganha e compra vira imposto.">
+<meta name="theme-color" content="#1b45c4">
+<title>TaxLens no terminal, com dados de exemplo</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="estilo.css">
+<script src="app.js" type="module"></script>
+</head>
+<body>
+<header>
+  <h1>O programa no terminal</h1>
+  <p>Um ano de compras inventadas. <a href="../">Voltar</a> <a href="https://github.com/GabrielArcanjo777/taxlens">Código no GitHub</a></p>
+</header>
+
+<main>
+  <div class="atalhos" role="group" aria-label="Comandos prontos">
+    <button type="button" data-comando="resumo" disabled>resumo</button>
+    <button type="button" data-comando="notas" disabled>notas</button>
+    <button type="button" data-comando="exportar" disabled>exportar</button>
+    <button type="button" data-comando="ajuda" disabled>ajuda</button>
+  </div>
+
+  <div id="tela" class="tela" tabindex="0" role="region" aria-label="Terminal">
+    <span id="medida" aria-hidden="true">0000000000</span>
+    <div id="espera" role="status">
+      <p id="espera-texto">Abrindo o Python no seu navegador. São uns 12 MB na primeira vez.</p>
+      <button id="de-novo" type="button" hidden>Tentar de novo</button>
+    </div>
+    <div id="saida" aria-live="polite"></div>
+  </div>
+
+  <form id="linha">
+    <label for="comando">taxlens ›</label>
+    <input id="comando" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="300" placeholder="digite um comando">
+  </form>
+</main>
+</body>
+</html>
