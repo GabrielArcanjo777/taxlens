@@ -154,3 +154,17 @@ details p { padding-bottom: 1rem; max-width: 62ch; }
   .gasto output { min-width: 5rem; text-align: right; }
   .barra { display: none; }
 }
+
+/* o cupom sai da impressora linha por linha, uma vez, quando aparece na tela */
+@media (prefers-reduced-motion: no-preference) {
+  :root { interpolate-size: allow-keywords; }
+  button, summary { transition: transform .12s, background-color .15s; }
+  button:active:not(:disabled) { transform: translateY(2px); }
+  details::details-content { height: 0; overflow: clip; transition: height .22s ease-out, content-visibility .22s allow-discrete; }
+  details[open]::details-content { height: auto; }
+  .gasto output { transform-origin: right; }
+  .cupom { animation: imprimir .9s steps(24) backwards paused; }
+  .cupom.imprime { animation-play-state: running; }
+  .dias li { transition: background-color .15s calc(var(--i) * 30ms), border-color .15s calc(var(--i) * 30ms); }
+}
+@keyframes imprimir { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
