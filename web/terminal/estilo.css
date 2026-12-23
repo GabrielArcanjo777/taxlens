@@ -121,3 +121,12 @@ input::placeholder { color: var(--fraco); opacity: 1; }
   header { padding-block: 1.25rem 1rem; }
   .tela { padding: .75rem; font-size: .75rem; }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: transform .12s, background-color .15s; }
+  button:active:not(:disabled) { transform: translateY(2px); }
+  #espera-texto::after { content: "█"; margin-left: 1ch; color: var(--amarelo); animation: piscar 1s steps(2, jump-none) infinite; }
+  .resposta { animation: imprimir .45s steps(16); }
+}
+@keyframes piscar { to { opacity: 0; } }
+@keyframes imprimir { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
