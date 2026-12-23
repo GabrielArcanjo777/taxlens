@@ -43,6 +43,9 @@ main { display: grid; }
 h1, h2, legend { font-family: "Cupom", monospace; font-weight: 700; letter-spacing: -.045em; }
 h1 { font-size: clamp(2.25rem, 1.2rem + 3.6vw, 3.5rem); line-height: 1.1; text-wrap: balance; }
 h2 { font-size: 1.5rem; line-height: 1.2; }
+.paginas { display: flex; flex-wrap: wrap; gap: 0 1.5rem; margin-bottom: 1rem; }
+.paginas a { display: inline-flex; align-items: center; min-height: 44px; }
+.paginas [aria-current] { color: var(--tinta); font-weight: 700; text-decoration: none; }
 .guia { margin-top: .75rem; color: var(--apagado); max-width: 46ch; }
 
 label { font-weight: 600; }

@@ -1,4 +1,5 @@
 import { calcular } from "./conta.js";
+import { ler, milhar } from "./numeros.js";
 
 const $ = (id) => document.getElementById(id);
 const GASTOS = [
@@ -14,17 +15,8 @@ const GASTOS = [
 const DIAS = 30;
 
 const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
-const milhar = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
 const semMovimento = matchMedia("(prefers-reduced-motion: reduce)");
 const aliquotas = await (await fetch("aliquotas.json")).json();
-
-/** "2.800,50", "2800.5" e "2800" viram número; o que não der vira zero. */
-function ler(campo) {
-  let texto = campo.value.replace(/[^\d.,]/g, "");
-  if (texto.includes(",")) texto = texto.replace(/\./g, "").replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(texto)) texto = texto.replace(/\./g, "");
-  return Math.min(Number.parseFloat(texto) || 0, 9_999_999);
-}
 
 for (const [categoria, nome, exemplo] of GASTOS) {
   const linha = document.createElement("div");
@@ -75,9 +67,9 @@ function rolar(campo, valor) {
 }
 
 function atualizar() {
-  const salario = ler($("salario"));
+  const salario = ler($("salario").value);
   const comCarteira = $("carteira").checked;
-  const gastos = Object.fromEntries(GASTOS.map(([categoria]) => [categoria, ler($(categoria))]));
+  const gastos = Object.fromEntries(GASTOS.map(([categoria]) => [categoria, ler($(categoria).value)]));
   const conta = calcular({ salario, comCarteira, gastos, aliquotas });
   // Soma os valores já arredondados: quem refizer a conta do cupom tem que chegar no mesmo total.
   const nasCompras = Object.values(conta.compras).reduce((soma, valor) => soma + Math.round(valor), 0);
@@ -117,7 +109,7 @@ $("conta").addEventListener("input", atualizar);
 $("conta").addEventListener("submit", (evento) => evento.preventDefault());
 $("conta").addEventListener("focusin", ({ target }) => target.inputMode === "decimal" && target.select());
 $("conta").addEventListener("focusout", ({ target }) => {
-  if (target.inputMode === "decimal") target.value = milhar.format(ler(target));
+  if (target.inputMode === "decimal") target.value = milhar.format(ler(target.value));
 });
 new IntersectionObserver(([lado]) => {
   $("barra").classList.toggle("some", lado.isIntersecting);
