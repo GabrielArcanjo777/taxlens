@@ -1,4 +1,16 @@
 @font-face {
+  font-family: "Atkinson";
+  src: url("../fontes/atkinson.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Cupom";
+  src: url("../fontes/cupom-negrito.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+@font-face {
   font-family: "JetBrains Mono";
   src: url("../fontes/jetbrains-mono.woff2") format("woff2");
   font-weight: 400;
@@ -11,15 +23,14 @@
   font-display: block;
 }
 
-/* as três cores do banner do programa */
+/* o mesmo azul e amarelo da calculadora; a tela usa as cores do programa */
 :root {
-  --fundo: #17122e;
-  --tela: #0f0b21;
-  --texto: #e9e6f7;
-  --fraco: #b3adcf;
-  --verde: #00f5a0;
-  --ciano: #00d9f5;
-  --violeta: #7b61ff;
+  --azul: #1b45c4;
+  --papel: #fff3b8;
+  --tela: #0b1638;
+  --texto: #eef1fb;
+  --fraco: #aab6dc;
+  --amarelo: #ffd84d;
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -29,20 +40,21 @@ body {
   min-height: 100dvh;
   display: flex;
   flex-direction: column;
-  background: var(--fundo);
-  color: var(--texto);
-  font: 1rem/1.5 "JetBrains Mono", ui-monospace, monospace;
+  background: var(--azul);
+  color: #fff;
+  font: 1.125rem/1.5 "Atkinson", "Segoe UI", sans-serif;
 }
 header, main { width: 100%; max-width: 68rem; margin-inline: auto; padding-inline: 1rem; }
 header { padding-block: 2rem 1.25rem; }
 h1 {
-  font-size: clamp(1.5rem, 1rem + 2.4vw, 2.5rem);
-  line-height: 1.15;
-  letter-spacing: -.03em;
+  font-family: "Cupom", monospace;
+  font-size: clamp(1.875rem, 1.2rem + 2.8vw, 3rem);
+  line-height: 1.1;
+  letter-spacing: -.045em;
   text-wrap: balance;
 }
-header p { margin-top: .75rem; max-width: 72ch; color: var(--fraco); font-size: .9375rem; }
-a { color: var(--ciano); text-underline-offset: .2em; }
+header p { margin-top: .75rem; max-width: 66ch; }
+a { color: #fff; text-underline-offset: .2em; }
 
 main { flex: 1; display: flex; flex-direction: column; padding-bottom: 1rem; }
 
@@ -50,14 +62,15 @@ main { flex: 1; display: flex; flex-direction: column; padding-bottom: 1rem; }
 button {
   min-height: 2.75rem;
   padding-inline: 1rem;
-  border: 1px solid var(--violeta);
-  border-radius: 4px;
-  background: none;
-  color: var(--texto);
+  border: 0;
+  border-radius: 3px;
+  background: var(--papel);
+  color: #1d1d24;
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
-button:hover:not(:disabled) { background: var(--violeta); color: #fff; }
+button:hover:not(:disabled) { background: #fff; }
 button:disabled { opacity: .55; cursor: default; }
 
 .tela {
@@ -67,18 +80,16 @@ button:disabled { opacity: .55; cursor: default; }
   overflow: auto;
   padding: 1rem;
   background: var(--tela);
-  border: 1px solid #3a3162;
-  border-bottom: 0;
-  font-size: .9375rem;
-  line-height: 1.3;
-  scrollbar-color: var(--violeta) transparent;
+  color: var(--texto);
+  font: .9375rem/1.3 "JetBrains Mono", ui-monospace, monospace;
+  scrollbar-color: var(--fraco) transparent;
 }
 #medida { position: absolute; visibility: hidden; }
 #espera { color: var(--fraco); }
 #espera button { margin-top: 1rem; }
 .digitado { margin-block: .75rem .5rem; font-weight: 700; }
 .digitado:first-child { margin-top: 0; }
-.digitado::before { content: "taxlens › "; color: var(--ciano); }
+.digitado::before { content: "taxlens › "; color: var(--amarelo); }
 .resposta { white-space: pre; }
 .resposta a { display: inline-block; padding-block: .75rem; white-space: normal; }
 
@@ -88,10 +99,11 @@ form {
   gap: 1ch;
   padding-inline: 1rem;
   background: var(--tela);
-  border: 1px solid #3a3162;
+  border-top: 1px solid #33457f;
+  font: 1rem/1.5 "JetBrains Mono", ui-monospace, monospace;
 }
-form:focus-within { outline: 2px solid var(--ciano); outline-offset: 2px; }
-label { color: var(--ciano); font-weight: 700; white-space: nowrap; }
+form:focus-within { outline: 3px solid var(--amarelo); outline-offset: 2px; }
+label { color: var(--amarelo); font-weight: 700; white-space: nowrap; }
 input {
   flex: 1;
   min-width: 0;
@@ -102,8 +114,8 @@ input {
   color: var(--texto);
   font: inherit;
 }
-input::placeholder { color: #8f88b3; opacity: 1; }
-:is(a, button, .tela):focus-visible { outline: 2px solid var(--ciano); outline-offset: 2px; }
+input::placeholder { color: var(--fraco); opacity: 1; }
+:is(a, button, .tela):focus-visible { outline: 3px solid var(--amarelo); outline-offset: 2px; }
 
 @media (max-width: 40rem) {
   header { padding-block: 1.25rem 1rem; }
