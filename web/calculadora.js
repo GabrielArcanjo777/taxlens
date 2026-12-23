@@ -54,21 +54,24 @@ function atualizar() {
   const comCarteira = $("carteira").checked;
   const gastos = Object.fromEntries(GASTOS.map(([categoria]) => [categoria, ler($(categoria))]));
   const conta = calcular({ salario, comCarteira, gastos, aliquotas });
+  // Soma os valores já arredondados: quem refizer a conta do cupom tem que chegar no mesmo total.
+  const nasCompras = Object.values(conta.compras).reduce((soma, valor) => soma + Math.round(valor), 0);
+  const total = nasCompras + Math.round(conta.inss) + Math.round(conta.ir);
 
   for (const [categoria] of GASTOS) {
     $(`${categoria}-imposto`).textContent = `${reais.format(conta.compras[categoria])} de imposto`;
   }
 
   const dias = conta.parte === null ? 0 : Math.min(DIAS, Math.round(conta.parte * DIAS));
-  $("total").textContent = reais.format(conta.total);
-  $("ano").textContent = reais.format(conta.total * 12);
+  $("total").textContent = reais.format(total);
+  $("ano").textContent = reais.format(total * 12);
   $("dias").hidden = conta.parte === null;
   for (const [indice, dia] of [...$("dias").children].entries()) dia.classList.toggle("pago", indice < dias);
   $("frase").textContent = conta.parte === null
     ? "Ponha quanto você ganha para ver quantos dias de trabalho isso dá."
     : `É como trabalhar ${dias} ${dias === 1 ? "dia" : "dias"} do mês só para pagar imposto. De cada R$ 100 que você ganha, ${reais.format(conta.parte * 100)} ${Math.round(conta.parte * 100) === 1 ? "é" : "são"} imposto.`;
 
-  const origem = [linha("Escondido nas compras", conta.nasCompras)];
+  const origem = [linha("Escondido nas compras", nasCompras)];
   if (comCarteira) origem.unshift(linha("INSS, no contracheque", conta.inss), linha("Imposto de renda", conta.ir));
   $("origem").replaceChildren(...origem);
 
@@ -76,7 +79,7 @@ function atualizar() {
   $("alerta").hidden = !salario || conta.gasto <= sobra;
   $("alerta").textContent = `Os gastos somam ${reais.format(conta.gasto)}, mais do que os ${reais.format(sobra)} que caem na conta. Confira os números.`;
 
-  $("barra-total").textContent = `${reais.format(conta.total)} de imposto`;
+  $("barra-total").textContent = `${reais.format(total)} de imposto`;
   $("barra-dias").textContent = conta.parte === null ? "" : `${dias} de ${DIAS} dias`;
 }
 
