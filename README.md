@@ -6,6 +6,8 @@
 
 > Quanto do seu dinheiro vira imposto.
 
+**[Testar no navegador](https://gabrielarcanjo777.github.io/taxlens/)**: o programa de verdade, com um ano de compras inventadas. Não precisa instalar nada.
+
 TaxLens puxa sozinho as suas compras do banco (Open Finance), lê as notas fiscais (NFC-e), junta com o seu contracheque e mostra, direto no terminal, quanto você pagou de imposto no ano: total, % do salário, dias trabalhando pro governo, por categoria, por mês e por loja.
 
 Tudo roda **local**: os dados ficam num SQLite no seu computador (`~/.taxlens/taxlens.db`).
@@ -119,6 +121,7 @@ pytest --cov=taxlens     # testes + cobertura
 ruff check .             # lint
 bandit -c pyproject.toml -r taxlens   # análise de segurança
 pip-audit --skip-editable            # vulnerabilidades nas dependências
+python scripts/montar_site.py        # versão web em dist/site (vai para a branch gh-pages)
 ```
 
 A CI roda os testes em Linux e Windows, com Python 3.10, 3.12 e 3.13. Lint, bandit e pip-audit rodam uma vez, no Linux.
