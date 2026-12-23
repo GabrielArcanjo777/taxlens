@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest import mock
 
 from taxlens import ui
+from taxlens.analise import ALIQUOTAS_PADRAO
 
 RAIZ = Path(__file__).resolve().parents[1]
 
@@ -24,7 +25,7 @@ class TestTerminalDaPagina(unittest.TestCase):
         self.addCleanup(pasta.cleanup)
         self.addCleanup(setattr, ui, "console", ui.console)
         self.pasta = Path(pasta.name)
-        self.terminal = carregar("web/ponte.py").Terminal(pasta.name)
+        self.terminal = carregar("web/terminal/ponte.py").Terminal(pasta.name)
         self.addCleanup(self.terminal.app.repo.fechar)
 
     def rodar(self, linha):
@@ -61,7 +62,9 @@ class TestMontarSite(unittest.TestCase):
         with tempfile.TemporaryDirectory() as pasta:
             site = carregar("scripts/montar_site.py").montar(Path(pasta) / "site")
             self.assertTrue((site / "index.html").exists() and (site / ".nojekyll").exists())
-            with zipfile.ZipFile(site / "taxlens.zip") as pacote:
+            aliquotas = json.loads((site / "aliquotas.json").read_text(encoding="utf-8"))
+            self.assertEqual(aliquotas["mercado"], float(ALIQUOTAS_PADRAO["mercado"]))
+            with zipfile.ZipFile(site / "terminal" / "taxlens.zip") as pacote:
                 nomes = pacote.namelist()
         self.assertIn("taxlens/cli.py", nomes)
         self.assertIn("rich/console.py", nomes)

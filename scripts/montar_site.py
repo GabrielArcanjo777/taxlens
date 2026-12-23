@@ -6,10 +6,13 @@ Para publicar, o conteúdo de dist/site vai para a raiz da branch gh-pages.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import zipfile
 from importlib.metadata import files
 from pathlib import Path
+
+from taxlens.analise import ALIQUOTAS_PADRAO
 
 RAIZ = Path(__file__).resolve().parents[1]
 SAIDA = RAIZ / "dist" / "site"
@@ -18,7 +21,7 @@ PACOTES = ("rich", "beautifulsoup4", "soupsieve", "typing_extensions")
 
 
 def arquivos_do_zip() -> dict[str, bytes]:
-    conteudo = {"ponte.py": (RAIZ / "web" / "ponte.py").read_bytes()}
+    conteudo = {"ponte.py": (RAIZ / "web" / "terminal" / "ponte.py").read_bytes()}
     for arquivo in (RAIZ / "taxlens").rglob("*.py"):
         conteudo[arquivo.relative_to(RAIZ).as_posix()] = arquivo.read_bytes()
     for pacote in PACOTES:
@@ -31,9 +34,12 @@ def arquivos_do_zip() -> dict[str, bytes]:
 def montar(saida: Path = SAIDA) -> Path:
     if saida.exists():
         shutil.rmtree(saida)
-    shutil.copytree(RAIZ / "web", saida, ignore=shutil.ignore_patterns("*.py", "__pycache__"))
+    shutil.copytree(RAIZ / "web", saida, ignore=shutil.ignore_patterns("*.py", "*.test.mjs", "__pycache__"))
+    # A calculadora usa os mesmos percentuais do programa.
+    aliquotas = {categoria: float(valor) for categoria, valor in ALIQUOTAS_PADRAO.items()}
+    (saida / "aliquotas.json").write_text(json.dumps(aliquotas), encoding="utf-8")
     (saida / ".nojekyll").touch()
-    with zipfile.ZipFile(saida / "taxlens.zip", "w", zipfile.ZIP_DEFLATED) as pacote:
+    with zipfile.ZipFile(saida / "terminal" / "taxlens.zip", "w", zipfile.ZIP_DEFLATED) as pacote:
         for nome, dados in arquivos_do_zip().items():
             entrada = zipfile.ZipInfo(nome, date_time=(1980, 1, 1, 0, 0, 0))
             entrada.compress_type = zipfile.ZIP_DEFLATED
@@ -43,4 +49,4 @@ def montar(saida: Path = SAIDA) -> Path:
 
 if __name__ == "__main__":
     pasta = montar()
-    print(f"Site em {pasta.relative_to(RAIZ)}, {(pasta / 'taxlens.zip').stat().st_size // 1024} KB de Python")
+    print(f"Site em {pasta.relative_to(RAIZ)}, {(pasta / 'terminal' / 'taxlens.zip').stat().st_size // 1024} KB de Python")

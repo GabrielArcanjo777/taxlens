@@ -1,12 +1,12 @@
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("fontes/jetbrains-mono.woff2") format("woff2");
+  src: url("../fontes/jetbrains-mono.woff2") format("woff2");
   font-weight: 400;
   font-display: block;
 }
 @font-face {
   font-family: "JetBrains Mono";
-  src: url("fontes/jetbrains-mono-negrito.woff2") format("woff2");
+  src: url("../fontes/jetbrains-mono-negrito.woff2") format("woff2");
   font-weight: 700;
   font-display: block;
 }
