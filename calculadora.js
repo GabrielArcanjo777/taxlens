@@ -15,6 +15,7 @@ const DIAS = 30;
 
 const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
 const milhar = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const semMovimento = matchMedia("(prefers-reduced-motion: reduce)");
 const aliquotas = await (await fetch("aliquotas.json")).json();
 
 /** "2.800,50", "2800.5" e "2800" viram número; o que não der vira zero. */
@@ -33,8 +34,9 @@ for (const [categoria, nome, exemplo] of GASTOS) {
     <output id="${categoria}-imposto" for="${categoria}"></output>`;
   $("gastos").append(linha);
 }
-$("dias").append(...Array.from({ length: DIAS }, () => {
+$("dias").append(...Array.from({ length: DIAS }, (_, indice) => {
   const item = document.createElement("li");
+  item.style.setProperty("--i", indice);
   return item;
 }));
 
@@ -48,6 +50,30 @@ function linha(nome, valor) {
   return caixa;
 }
 
+/** Leva o número do valor que está na tela até o novo em 0,4 s. */
+const rolagens = new Map();
+function rolar(campo, valor) {
+  const alvo = $(campo);
+  const partida = rolagens.get(campo)?.atual ?? 0;
+  cancelAnimationFrame(rolagens.get(campo)?.quadro);
+  if (semMovimento.matches || document.hidden || partida === valor) {
+    rolagens.set(campo, { atual: valor });
+    alvo.textContent = reais.format(valor);
+    return;
+  }
+  const passo = { atual: partida };
+  rolagens.set(campo, passo);
+  let inicio;
+  const quadro = (agora) => {
+    inicio ??= agora;
+    const tempo = Math.min((agora - inicio) / 400, 1);
+    passo.atual = tempo === 1 ? valor : partida + (valor - partida) * (1 - (1 - tempo) ** 3);
+    alvo.textContent = reais.format(passo.atual);
+    if (tempo < 1) passo.quadro = requestAnimationFrame(quadro);
+  };
+  passo.quadro = requestAnimationFrame(quadro);
+}
+
 function atualizar() {
   const salario = ler($("salario"));
   const comCarteira = $("carteira").checked;
@@ -58,12 +84,17 @@ function atualizar() {
   const total = nasCompras + Math.round(conta.inss) + Math.round(conta.ir);
 
   for (const [categoria] of GASTOS) {
-    $(`${categoria}-imposto`).textContent = reais.format(conta.compras[categoria]);
+    const campo = $(`${categoria}-imposto`);
+    const texto = reais.format(conta.compras[categoria]);
+    if (campo.textContent && campo.textContent !== texto && !semMovimento.matches) {
+      campo.animate([{ transform: "scale(1.3)" }, { transform: "none" }], { duration: 220, easing: "ease-out" });
+    }
+    campo.textContent = texto;
   }
 
   const dias = conta.parte === null ? 0 : Math.min(DIAS, Math.round(conta.parte * DIAS));
-  $("total").textContent = reais.format(total);
-  $("ano").textContent = reais.format(total * 12);
+  rolar("total", total);
+  rolar("ano", total * 12);
   $("dias").hidden = conta.parte === null;
   for (const [indice, dia] of [...$("dias").children].entries()) dia.classList.toggle("pago", indice < dias);
   $("frase").textContent = conta.parte === null
@@ -88,6 +119,9 @@ $("conta").addEventListener("focusin", ({ target }) => target.inputMode === "dec
 $("conta").addEventListener("focusout", ({ target }) => {
   if (target.inputMode === "decimal") target.value = milhar.format(ler(target));
 });
-new IntersectionObserver(([cupom]) => $("barra").classList.toggle("some", cupom.isIntersecting), { rootMargin: "0px 0px -80px" })
-  .observe(document.querySelector(".cupom"));
+new IntersectionObserver(([lado]) => {
+  $("barra").classList.toggle("some", lado.isIntersecting);
+  if (lado.isIntersecting) $("cupom").classList.add("imprime");
+}, { rootMargin: "0px 0px -80px" })
+  .observe(document.querySelector(".lado"));
 atualizar();
