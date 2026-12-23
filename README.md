@@ -8,7 +8,7 @@
 
 **[Fazer a conta no navegador](https://gabrielarcanjo777.github.io/taxlens/)**: ponha seu salário e seus gastos e veja quantos dias do mês vão para imposto. Não precisa instalar nada.
 
-**[Conferir se a empresa pagou certo](web/pagamento/)**: salário com horas extras, férias, 13º e rescisão, linha por linha, para comparar com o papel. As contas estão em `web/trabalho.js`.
+**[Conferir se a empresa pagou certo](https://gabrielarcanjo777.github.io/taxlens/pagamento/)**: salário com horas extras, férias, 13º e rescisão, linha por linha, para comparar com o papel. As contas estão em `web/trabalho.js`.
 
 **[Ver o programa rodando](https://gabrielarcanjo777.github.io/taxlens/terminal/)**: o TaxLens do terminal, com um ano de compras inventadas.
 
