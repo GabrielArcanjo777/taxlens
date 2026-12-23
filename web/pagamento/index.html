@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Confira se a empresa pagou certo: salário, férias, 13º e rescisão, com as regras de 2026.">
+<meta name="theme-color" content="#ffffff">
+<title>A empresa pagou certo? TaxLens</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../calculadora.css">
+<link rel="stylesheet" href="pagamento.css">
+<script src="pagamento.js" type="module"></script>
+</head>
+<body>
+<main>
+  <form id="conta" autocomplete="off">
+    <nav class="paginas"><a href="../">Imposto do mês</a> <a href="./" aria-current="page">Conferir pagamento</a></nav>
+    <h1>A empresa pagou certo?</h1>
+    <p class="guia">Ponha os seus números e compare com o papel. Nada sai do seu aparelho.</p>
+
+    <fieldset class="tipos">
+      <legend class="so-leitor">O que conferir</legend>
+      <label><input type="radio" name="tipo" value="salario" checked> Salário</label>
+      <label><input type="radio" name="tipo" value="ferias"> Férias</label>
+      <label><input type="radio" name="tipo" value="decimo"> 13º</label>
+      <label><input type="radio" name="tipo" value="rescisao"> Saí da empresa</label>
+    </fieldset>
+
+    <div class="salario">
+      <label for="salario">Salário do contrato, antes dos descontos</label>
+      <span class="reais"><input id="salario" inputmode="decimal" maxlength="12" value="2.200"></span>
+    </div>
+    <div id="campos" class="campos"></div>
+    <p id="alerta" class="alerta" role="alert" hidden></p>
+  </form>
+
+  <div class="lado">
+    <section id="cupom" class="cupom imprime" aria-labelledby="titulo-cupom">
+      <h2 id="titulo-cupom"></h2>
+      <p class="maior"><b id="liquido"></b> <span id="rotulo">deve cair na conta</span></p>
+      <label class="marcar"><input id="comparar" type="checkbox"> Comparar com o meu papel</label>
+      <p id="veredito" class="frase" role="status" hidden></p>
+      <ul id="linhas" class="linhas"></ul>
+      <ul id="avisos" class="avisos"></ul>
+    </section>
+  </div>
+
+  <section class="entenda">
+    <h2>Dúvidas</h2>
+    <details>
+      <summary>Deu diferença. E agora?</summary>
+      <p>Mostre a linha ao RH e peça a conta deles. Seu sindicato pode ter um acordo que muda a regra, quase sempre para melhor. Se não resolver, o Ministério do Trabalho atende no telefone 158.</p>
+    </details>
+    <details>
+      <summary>O que fica de fora?</summary>
+      <p>Comissão, adicional noturno, insalubridade, pensão e plano de saúde. Quem recebe algum deles todo mês tem direito à média nas férias, no 13º e na rescisão, então o certo é mais do que aparece aqui.</p>
+    </details>
+    <details>
+      <summary>De onde vêm as regras?</summary>
+      <p>Da CLT, da Lei 12.506/2011 (aviso prévio), da Lei 4.090/1962 (13º), da Lei 8.036/1990 (FGTS) e das tabelas de INSS e imposto de renda de 2026. É uma conferência, não um laudo.</p>
+    </details>
+  </section>
+</main>
+<noscript><p class="alerta">Ligue o JavaScript do navegador para fazer a conta.</p></noscript>
+</body>
+</html>

@@ -34,8 +34,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Lint
         run: ruff check .
-      - name: Conta da calculadora do site
-        run: node --test web/conta.test.mjs
+      - name: Contas do site
+        run: node --test web/conta.test.mjs web/trabalho.test.mjs
       - name: Análise de segurança do código
         run: bandit -c pyproject.toml -r taxlens
       - name: Vulnerabilidades nas dependências
