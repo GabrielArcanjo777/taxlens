@@ -1,0 +1,33 @@
+.tipos { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-top: 1.5rem; }
+.tipos label { min-height: 3rem; padding: .7rem 0 .4rem; border-bottom: 4px solid transparent; color: var(--apagado); font-weight: 400; cursor: pointer; }
+.tipos label:has(:checked) { color: var(--tinta); border-color: var(--azul); font-weight: 700; }
+.tipos label:has(:focus-visible) { outline: 3px solid var(--azul); }
+.tipos input, .so-leitor { position: absolute; opacity: 0; pointer-events: none; }
+
+.campos { display: grid; gap: 1.1rem 1.5rem; margin-top: 1.5rem; }
+.campos .marcar { align-self: end; }
+.campos label { display: block; }
+.campos .marcar { display: inline-flex; }
+.campos input:not([type=checkbox]), .campos select { width: 100%; min-height: 3rem; margin-top: .3rem; padding: .4rem .8rem; border: 2px solid var(--borda); border-radius: 6px; background: #fff; color: inherit; font: inherit; font-weight: 700; }
+.campos .reais input { margin-top: 0; padding-left: 2.6rem; }
+.campos .reais { margin-top: .3rem; }
+
+.cupom .marcar { font-weight: 700; margin-top: .6rem; line-height: 1.25; }
+.linhas, .avisos { list-style: none; padding: 0; margin-top: 1rem; border-top: 2px dashed var(--tinta); }
+.linhas details { border-bottom: 1px solid #d9c986; }
+.linhas summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1rem; padding-block: .6rem; line-height: 1.3; list-style: none; }
+.linhas summary::-webkit-details-marker { display: none; }
+.linhas summary b { white-space: nowrap; }
+.linhas .menos b { color: var(--imposto); }
+.linhas details p { padding: 0 0 .7rem; font-size: .9375rem; line-height: 1.4; }
+.papel { display: grid; grid-template-columns: minmax(0, 1fr) 8.5rem; align-items: center; gap: .75rem; padding: 0 0 .7rem; }
+.papel input { width: 100%; min-height: 2.75rem; padding: .3rem .6rem; border: 2px solid var(--tinta); border-radius: 0; background: #fffbe6; color: inherit; font: inherit; font-weight: 700; text-align: right; }
+.papel output { font-size: .9375rem; line-height: 1.25; }
+.papel .contra { color: var(--imposto); font-weight: 700; }
+.avisos { padding-top: .8rem; border: 0; margin-top: .4rem; font-size: .9375rem; line-height: 1.45; }
+.avisos li + li { margin-top: .6rem; }
+#veredito { padding: .7rem .8rem; background: var(--tinta); color: var(--papel); }
+
+@media (min-width: 34rem) { .campos { grid-template-columns: 1fr 1fr; } }
+
+#liquido { color: var(--tinta); } /* vermelho é só para o que sai do seu bolso */

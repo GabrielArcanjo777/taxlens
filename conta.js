@@ -1,4 +1,4 @@
-// Descontos do contracheque em 2026, para quem tem carteira assinada e nenhum dependente.
+// Descontos do contracheque em 2026, para quem tem carteira assinada.
 // INSS: Portaria Interministerial MPS/MF 13/2026. IR: Lei 15.191/2025, com a redução da Lei 15.270/2025.
 export const ANO = 2026;
 
@@ -16,8 +16,9 @@ const FAIXAS_IR = [
   [Infinity, 0.275, 908.73],
 ];
 const DESCONTO_SIMPLIFICADO = 607.20;
+const POR_DEPENDENTE = 189.59;
 
-const centavos = (valor) => Math.round((valor + Number.EPSILON) * 100) / 100;
+export const centavos = (valor) => Math.round((valor + Number.EPSILON) * 100) / 100;
 
 export function inss(salario) {
   let total = 0;
@@ -29,9 +30,10 @@ export function inss(salario) {
   return centavos(total);
 }
 
-export function impostoDeRenda(salario) {
+/** Serve para o salário, as férias e o 13º: cada um é calculado separado, com a mesma tabela. */
+export function impostoDeRenda(salario, { previdencia = inss(salario), dependentes = 0 } = {}) {
   if (salario <= 5000) return 0;
-  const base = salario - Math.max(inss(salario), DESCONTO_SIMPLIFICADO); // vale o que for melhor para a pessoa
+  const base = salario - Math.max(previdencia + dependentes * POR_DEPENDENTE, DESCONTO_SIMPLIFICADO); // vale o que for melhor para a pessoa
   const [, aliquota, deduzir] = FAIXAS_IR.find(([ate]) => base <= ate);
   const reducao = salario <= 7350 ? 978.62 - 0.133145 * salario : 0;
   return centavos(Math.max(0, base * aliquota - deduzir - reducao));
