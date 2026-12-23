@@ -1,0 +1,91 @@
+import { calcular } from "./conta.js";
+
+const $ = (id) => document.getElementById(id);
+const GASTOS = [
+  ["mercado", "Mercado", 700],
+  ["servicos", "Luz, água, internet e celular", 350],
+  ["combustivel", "Gasolina", 200],
+  ["alimentacao", "Lanche, restaurante e delivery", 200],
+  ["farmacia", "Farmácia", 80],
+  ["vestuario", "Roupa e calçado", 120],
+  ["eletronicos", "Celular, TV e eletrodoméstico", 100],
+  ["outros", "Outras compras", 150],
+];
+const DIAS = 30;
+
+const reais = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+const milhar = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 2 });
+const aliquotas = await (await fetch("aliquotas.json")).json();
+
+/** "2.800,50", "2800.5" e "2800" viram número; o que não der vira zero. */
+function ler(campo) {
+  let texto = campo.value.replace(/[^\d.,]/g, "");
+  if (texto.includes(",")) texto = texto.replace(/\./g, "").replace(",", ".");
+  else if (/^\d{1,3}(\.\d{3})+$/.test(texto)) texto = texto.replace(/\./g, "");
+  return Math.min(Number.parseFloat(texto) || 0, 9_999_999);
+}
+
+for (const [categoria, nome, exemplo] of GASTOS) {
+  const linha = document.createElement("div");
+  linha.className = "gasto";
+  linha.innerHTML = `<label for="${categoria}">${nome}</label>
+    <span class="reais"><input id="${categoria}" inputmode="decimal" maxlength="12" value="${exemplo}" aria-describedby="${categoria}-imposto"></span>
+    <output id="${categoria}-imposto" for="${categoria}"></output>`;
+  $("gastos").append(linha);
+}
+$("dias").append(...Array.from({ length: DIAS }, (_, dia) => {
+  const item = document.createElement("li");
+  item.textContent = dia + 1;
+  return item;
+}));
+
+function linha(nome, valor) {
+  const caixa = document.createElement("div");
+  const termo = document.createElement("dt");
+  const dado = document.createElement("dd");
+  termo.textContent = nome;
+  dado.textContent = reais.format(valor);
+  caixa.append(termo, dado);
+  return caixa;
+}
+
+function atualizar() {
+  const salario = ler($("salario"));
+  const comCarteira = $("carteira").checked;
+  const gastos = Object.fromEntries(GASTOS.map(([categoria]) => [categoria, ler($(categoria))]));
+  const conta = calcular({ salario, comCarteira, gastos, aliquotas });
+
+  for (const [categoria] of GASTOS) {
+    $(`${categoria}-imposto`).textContent = `${reais.format(conta.compras[categoria])} de imposto`;
+  }
+
+  const dias = conta.parte === null ? 0 : Math.min(DIAS, Math.round(conta.parte * DIAS));
+  $("total").textContent = reais.format(conta.total);
+  $("ano").textContent = reais.format(conta.total * 12);
+  $("dias").hidden = conta.parte === null;
+  for (const [indice, dia] of [...$("dias").children].entries()) dia.classList.toggle("pago", indice < dias);
+  $("frase").textContent = conta.parte === null
+    ? "Ponha quanto você ganha para ver quantos dias de trabalho isso dá."
+    : `É como trabalhar ${dias} ${dias === 1 ? "dia" : "dias"} do mês só para pagar imposto. De cada R$ 100 que você ganha, ${reais.format(conta.parte * 100)} ${Math.round(conta.parte * 100) === 1 ? "é" : "são"} imposto.`;
+
+  const origem = [linha("Escondido nas compras", conta.nasCompras)];
+  if (comCarteira) origem.unshift(linha("INSS, no contracheque", conta.inss), linha("Imposto de renda", conta.ir));
+  $("origem").replaceChildren(...origem);
+
+  const sobra = salario - conta.inss - conta.ir;
+  $("alerta").hidden = !salario || conta.gasto <= sobra;
+  $("alerta").textContent = `Os gastos somam ${reais.format(conta.gasto)}, mais do que os ${reais.format(sobra)} que caem na conta. Confira os números.`;
+
+  $("barra-total").textContent = `${reais.format(conta.total)} de imposto`;
+  $("barra-dias").textContent = conta.parte === null ? "" : `${dias} de ${DIAS} dias`;
+}
+
+$("conta").addEventListener("input", atualizar);
+$("conta").addEventListener("submit", (evento) => evento.preventDefault());
+$("conta").addEventListener("focusin", ({ target }) => target.inputMode === "decimal" && target.select());
+$("conta").addEventListener("focusout", ({ target }) => {
+  if (target.inputMode === "decimal") target.value = milhar.format(ler(target));
+});
+new IntersectionObserver(([cupom]) => $("barra").classList.toggle("some", cupom.isIntersecting), { rootMargin: "0px 0px -80px" })
+  .observe(document.querySelector(".cupom"));
+atualizar();
